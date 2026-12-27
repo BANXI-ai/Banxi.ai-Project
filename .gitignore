@@ -1,0 +1,44 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local virtual environments
+.venv/
+venv/
+env/
+.envdir/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Financial extracts and generated workbooks
+*.csv
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+
+# Temporary, backup, and log files
+*.tmp
+*.temp
+*.bak
+*.old
+*.log
+*.swp
+*~
+tmp/
+temp/
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
