@@ -31,6 +31,8 @@ from banxi.config import (
 from banxi.errors import BanxiError
 from banxi.export import build_excel_report, build_export_filename
 from banxi.ingestion import read_transaction_file
+from banxi.journal import TAX_MODES, TAX_TYPES, build_journal_entries
+from banxi.reconciliation import reconcile_transactions
 from banxi.service import categorize, find_possible_duplicates, find_transaction_anomalies, format_cop, format_date, prepare_transactions, summarize_financial_flows
 
 
@@ -91,6 +93,154 @@ def _filter_transactions(frame: pd.DataFrame, search: str, type_filter: str, cat
     if category_filter != "Todas":
         mask &= frame["categoria"] == category_filter
     return frame.loc[mask].copy()
+
+
+def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
+    with st.expander("Conciliar contra auxiliar contable (opcional)", expanded=False):
+        st.caption("El auxiliar se procesa en memoria. BANXI compara fecha y monto con tolerancia de un centavo.")
+        ledger_file = st.file_uploader(
+            "Auxiliar contable CSV o Excel",
+            type=["csv", "xlsx"],
+            key="banxi_ledger_upload",
+        )
+        if ledger_file is None:
+            return
+        try:
+            raw_ledger = read_transaction_file(BytesIO(ledger_file.getvalue()), ledger_file.name)
+            date_options = list(raw_ledger.columns)
+            date_default = next((i for i, name in enumerate(date_options) if "fecha" in str(name).casefold() or "date" in str(name).casefold()), 0)
+            description_default = next((i for i, name in enumerate(date_options) if any(word in str(name).casefold() for word in ("descrip", "detalle", "concepto"))), min(1, len(date_options) - 1))
+            amount_default = date_options.index("Monto") if "Monto" in date_options else min(2, len(date_options) - 1)
+            columns = st.columns(3)
+            ledger_date = columns[0].selectbox("Fecha del auxiliar", date_options, index=date_default, key="banxi_ledger_date_column")
+            ledger_description = columns[1].selectbox("Descripción del auxiliar", date_options, index=description_default, key="banxi_ledger_description_column")
+            ledger_amount = columns[2].selectbox("Monto del auxiliar", date_options, index=amount_default, key="banxi_ledger_amount_column")
+            ledger_transactions = prepare_transactions(raw_ledger, ledger_date, ledger_description, ledger_amount)
+            result = reconcile_transactions(bank_transactions, ledger_transactions)
+        except BanxiError as exc:
+            st.error(str(exc))
+            return
+
+        bridge = result["puente_saldos"]
+        metrics = st.columns(3)
+        metrics[0].metric("Conciliados", f"{len(result['conciliados']):,}")
+        metrics[1].metric("Solo en banco", f"{len(result['solo_en_banco']):,}")
+        metrics[2].metric("Solo en libros", f"{len(result['solo_en_libros']):,}")
+        bridge_view = pd.DataFrame({
+            "Concepto": [
+                "Movimiento neto del banco",
+                "Movimiento neto de libros",
+                "Diferencia banco menos libros",
+                "Pendiente solo en banco",
+                "Pendiente solo en libros",
+                "Diferencia explicada por no conciliados",
+            ],
+            "COP": [
+                format_cop(bridge["Movimiento_neto_banco_COP"]),
+                format_cop(bridge["Movimiento_neto_libros_COP"]),
+                format_cop(bridge["Diferencia_banco_menos_libros_COP"]),
+                format_cop(bridge["Pendiente_solo_banco_COP"]),
+                format_cop(bridge["Pendiente_solo_libros_COP"]),
+                format_cop(bridge["Diferencia_explicada_por_no_conciliados_COP"]),
+            ],
+        })
+        st.markdown("**Puente de saldos del periodo**")
+        st.dataframe(bridge_view, use_container_width=True, hide_index=True)
+        st.caption("Neto conciliado dentro de tolerancia." if bridge["Cuadra"] else "El neto del banco y los libros presenta diferencia.")
+        for key, title in (("conciliados", "Conciliados"), ("solo_en_banco", "Solo en banco"), ("solo_en_libros", "Solo en libros")):
+            table = result[key]
+            if not table.empty:
+                with st.expander(f"{title} · {len(table)}"):
+                    st.dataframe(table, use_container_width=True, hide_index=True)
+
+
+def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
+    tax_configs = st.session_state.setdefault("banxi_tax_configs", {})
+    with st.expander("Impuestos manuales y vista previa contable", expanded=False):
+        st.caption("Configura IVA, Retefuente o ReteICA por categoría o movimiento. Las tarifas son manuales; 0 en base usa el monto del movimiento. Todo queda pendiente de revisión contable.")
+        scope = st.selectbox("Aplicar regla a", ["Categoría completa", "Un movimiento"], key="banxi_tax_scope")
+        if scope == "Categoría completa":
+            target = st.selectbox("Categoría", CATEGORIES, key="banxi_tax_category_target")
+            scope_key = f"category:{target}"
+            default_base = 0.0
+        else:
+            row_options = {
+                f"Movimiento {position + 1:03d} · {format_date(row['fecha'])} · {str(row['descripcion'])[:48]}": index
+                for position, (index, row) in enumerate(transactions.iterrows())
+            }
+            selected_row = st.selectbox("Movimiento", list(row_options), key="banxi_tax_row_target")
+            row_index = row_options[selected_row]
+            scope_key = f"row:{row_index}"
+            default_base = abs(float(transactions.at[row_index, "monto"]))
+
+        current_settings = tax_configs.get(scope_key, {})
+        key_suffix = hashlib.sha256(scope_key.encode("utf-8")).hexdigest()[:10]
+        configured_rules = {}
+        for tax_name in TAX_TYPES:
+            current = current_settings.get(tax_name, {}) if isinstance(current_settings, dict) else {}
+            controls = st.columns([1.0, 1.0, 1.5, 1.0])
+            active = controls[0].checkbox(
+                f"Activar {tax_name}",
+                value=bool(current.get("active", False)),
+                key=f"banxi_tax_{key_suffix}_{tax_name}_active",
+            )
+            rate = controls[1].number_input(
+                "Tarifa %",
+                min_value=0.0,
+                max_value=100.0,
+                value=float(current.get("rate_percent", 0.0)),
+                step=0.1,
+                key=f"banxi_tax_{key_suffix}_{tax_name}_rate",
+            )
+            base = controls[2].number_input(
+                "Base COP (0 = monto del movimiento)",
+                min_value=0.0,
+                value=float(current.get("base_cop", default_base)),
+                step=1000.0,
+                key=f"banxi_tax_{key_suffix}_{tax_name}_base",
+            )
+            mode = controls[3].selectbox(
+                "Modo",
+                TAX_MODES,
+                index=TAX_MODES.index(current.get("mode", "Adicional")) if current.get("mode", "Adicional") in TAX_MODES else 1,
+                key=f"banxi_tax_{key_suffix}_{tax_name}_mode",
+            )
+            configured_rules[tax_name] = {
+                "active": active,
+                "rate_percent": rate,
+                "base_cop": base,
+                "mode": mode,
+            }
+
+        if st.button("Guardar regla de impuestos", key=f"banxi_tax_save_{key_suffix}"):
+            tax_configs[scope_key] = configured_rules
+            st.session_state["banxi_tax_configs"] = tax_configs
+            st.success("Regla guardada para esta sesión.")
+        if tax_configs:
+            saved_labels = {
+                key: f"{key} · " + ", ".join(
+                    f"{name} {rule.get('rate_percent', 0):g}% {rule.get('mode', '')}"
+                    for name, rule in value.items() if rule.get("active")
+                )
+                for key, value in tax_configs.items()
+            }
+            st.dataframe(pd.DataFrame({"Reglas guardadas": list(saved_labels.values())}), use_container_width=True, hide_index=True)
+            remove_key = st.selectbox("Regla para retirar", list(saved_labels), format_func=lambda key: saved_labels[key], key="banxi_tax_remove_target")
+            if st.button("Retirar regla seleccionada", key="banxi_tax_remove_button"):
+                tax_configs.pop(remove_key, None)
+                st.session_state["banxi_tax_configs"] = tax_configs
+                st.rerun()
+
+        entries = build_journal_entries(transactions, tax_configs)
+        if entries:
+            preview_lines = []
+            for entry in entries[:5]:
+                for line in entry["lineas"]:
+                    preview_lines.append({"Asiento_ID": entry["asiento_id"], **line})
+            if preview_lines:
+                st.markdown("**Vista previa de líneas contables**")
+                st.dataframe(pd.DataFrame(preview_lines), use_container_width=True, hide_index=True)
+    return tax_configs
 
 
 st.set_page_config(page_title="BANXI | Finanzas claras", layout="wide")
@@ -208,6 +358,7 @@ try:
     fingerprint = hashlib.sha256(file_bytes).hexdigest()
     if st.session_state.get("datos_banxi_fingerprint") != fingerprint:
         st.session_state.pop("datos_banxi", None)
+        st.session_state.pop("banxi_tax_configs", None)
         st.session_state["datos_banxi_fingerprint"] = fingerprint
     df = read_transaction_file(BytesIO(file_bytes), archivo.name)
     omitted_rows = int(df.attrs.get("rows_omitted", 0))
@@ -241,6 +392,7 @@ preview = datos.head(10).copy()
 preview["fecha"] = preview["fecha"].map(format_date)
 preview["monto"] = preview["monto"].map(format_cop)
 st.dataframe(preview, use_container_width=True, hide_index=True)
+_render_reconciliation(datos)
 
 duplicates = find_possible_duplicates(datos)
 if duplicates:
@@ -428,7 +580,8 @@ if "datos_banxi" in st.session_state:
             editados, archivo.name, client_name, include_timestamp=include_timestamp
         )
         st.markdown(f'<div class="banxi-filename">{export_filename}</div>', unsafe_allow_html=True)
-        report = build_excel_report(editados, include_puc=include_puc)
+        tax_configs = _render_tax_configuration(editados)
+        report = build_excel_report(editados, include_puc=include_puc, tax_configs=tax_configs)
         st.download_button(
             "Descargar informe Excel",
             data=report,

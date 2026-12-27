@@ -20,6 +20,8 @@ SESSION_DATA_KEYS = (
     "banxi_privacy_mask",
     "banxi_gemini_consent",
     "banxi_movements_editor",
+    "banxi_ledger_upload",
+    "banxi_tax_configs",
     "banxi_membership_code",
     "banxi_access_error",
     ACCESS_FAILURES_KEY,

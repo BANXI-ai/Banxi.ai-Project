@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 
 from .config import CATEGORIES, NON_OPERATIONAL_CATEGORIES, PUC_REFERENTIAL, PUC_REFERENTIAL_NOTE
 from .errors import ExportError
+from .journal import build_journal_entries, build_technical_support
 
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 BRAND_INDIGO = "5B5CE2"
@@ -93,7 +94,98 @@ def _excel_money_width(values) -> int:
     return max(20, (max(lengths) + 2) if lengths else 20)
 
 
-def build_excel_report(transactions: pd.DataFrame, summary: pd.DataFrame | None = None, *, include_puc: bool = False) -> bytes:
+def _add_journal_worksheets(workbook: Workbook, transactions: pd.DataFrame, tax_configs: dict | None) -> None:
+    entries = build_journal_entries(transactions, tax_configs)
+    journal = workbook.create_sheet("Asientos_Contables")
+    support = workbook.create_sheet("Soporte_Tecnico")
+    current_row = 1
+    metadata_labels = (
+        ("Asiento_ID", "asiento_id"),
+        ("Fecha", "fecha"),
+        ("Tercero", "tercero"),
+        ("Impuestos/tarifas", "impuestos_tarifas"),
+        ("Estado_Revision", "estado_revision"),
+    )
+    for entry in entries:
+        for label, key in metadata_labels:
+            journal.cell(row=current_row, column=1, value=label).font = Font(bold=True, color=BRAND_INDIGO)
+            value = entry[key]
+            if key == "fecha":
+                value = _as_excel_date(value)
+            cell = journal.cell(row=current_row, column=2, value=_safe_excel_text(value))
+            journal.merge_cells(start_row=current_row, start_column=2, end_row=current_row, end_column=4)
+            if key == "fecha" and value is not None:
+                cell.number_format = DATE_FORMAT
+            cell.alignment = Alignment(vertical="top", wrap_text=key in {"tercero", "impuestos_tarifas"})
+            current_row += 1
+
+        header_row = current_row
+        header_fill = PatternFill("solid", fgColor=BRAND_INDIGO)
+        for column, title in enumerate(("Cuenta", "Descripción", "Débito", "Crédito"), start=1):
+            cell = journal.cell(row=header_row, column=column, value=title)
+            cell.fill = header_fill
+            cell.font = Font(color=WHITE, bold=True)
+            cell.alignment = Alignment(vertical="center", horizontal="right" if title in {"Débito", "Crédito"} else "left")
+        journal.row_dimensions[header_row].height = 22
+        first_line_row = header_row + 1
+        for line_offset, line in enumerate(entry["lineas"]):
+            row_number = first_line_row + line_offset
+            journal.cell(row=row_number, column=1, value=_safe_excel_text(line["Cuenta"]))
+            journal.cell(row=row_number, column=2, value=_safe_excel_text(line["Descripción"]))
+            for column, key in ((3, "Débito"), (4, "Crédito")):
+                cell = journal.cell(row=row_number, column=column, value=float(line[key]))
+                cell.number_format = MONEY_FORMAT
+                cell.alignment = Alignment(horizontal="right", vertical="top")
+        last_line_row = first_line_row + len(entry["lineas"]) - 1
+        total_row = max(first_line_row, last_line_row + 1)
+        journal.cell(row=total_row, column=1, value="SUMAS IGUALES").font = Font(bold=True, color=BRAND_INDIGO)
+        if entry["lineas"]:
+            debit_formula = f"=SUM(C{first_line_row}:C{last_line_row})"
+            credit_formula = f"=SUM(D{first_line_row}:D{last_line_row})"
+        else:
+            debit_formula = "=0"
+            credit_formula = "=0"
+        status_cell = journal.cell(
+            row=total_row,
+            column=2,
+            value=f'=IF(ROUND(C{total_row},2)=ROUND(D{total_row},2),"OK","REVISAR")',
+        )
+        status_cell.font = Font(bold=True, color="176B3A")
+        for column, formula in ((3, debit_formula), (4, credit_formula)):
+            cell = journal.cell(row=total_row, column=column, value=formula)
+            cell.number_format = MONEY_FORMAT
+            cell.font = Font(bold=True, color=BRAND_INDIGO)
+        current_row = total_row + 2
+
+    journal.freeze_panes = "A1"
+    journal.column_dimensions["A"].width = 34
+    journal.column_dimensions["B"].width = 62
+    journal.column_dimensions["C"].width = 22
+    journal.column_dimensions["D"].width = 22
+
+    support_data = build_technical_support(entries)
+    _set_header(support, tuple(support_data.columns))
+    for row_number, values in enumerate(support_data.itertuples(index=False, name=None), start=2):
+        for column_number, (header, value) in enumerate(zip(support_data.columns, values), start=1):
+            if header == "Fecha":
+                value = _as_excel_date(value)
+            cell = support.cell(row=row_number, column=column_number, value=_safe_excel_text(value))
+            if header in {"Monto_Banco_COP", "Base_COP", "Valor_Impuesto_COP"} and value is not None:
+                cell.number_format = MONEY_FORMAT
+            elif header == "Fecha" and value is not None:
+                cell.number_format = DATE_FORMAT
+    support.freeze_panes = "A2"
+    support.auto_filter.ref = support.dimensions
+    _auto_width(support, minimum=13, maximum=52, margin=3)
+
+
+def build_excel_report(
+    transactions: pd.DataFrame,
+    summary: pd.DataFrame | None = None,
+    *,
+    include_puc: bool = False,
+    tax_configs: dict | None = None,
+) -> bytes:
     """Build Movimientos and formula-driven Resumen workbook sheets."""
     try:
         required = ("fecha", "descripcion", "monto", "categoria")
@@ -205,6 +297,8 @@ def build_excel_report(transactions: pd.DataFrame, summary: pd.DataFrame | None 
             note.font = Font(italic=True, color="7C2D12")
             note.alignment = Alignment(wrap_text=True, vertical="top")
             summary_sheet.row_dimensions[note_row].height = 30
+
+        _add_journal_worksheets(workbook, transactions, tax_configs)
 
         summary_sheet.freeze_panes = "A2"
         _auto_width(movements, minimum=12, maximum=60, margin=3)
