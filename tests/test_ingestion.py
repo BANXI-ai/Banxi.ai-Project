@@ -5,6 +5,7 @@ import pytest
 
 from banxi.errors import FileProcessingError
 from banxi.ingestion import read_transaction_file
+from banxi.validation import normalize_transactions
 
 
 def test_reads_semicolon_csv_with_utf8_bom():
@@ -93,3 +94,24 @@ def test_detects_tab_delimiter_and_metadata_limit():
     frame = read_transaction_file(content, "tabulado.csv")
     assert frame.iloc[0]["Detalle"] == "Venta"
     assert frame.attrs["rows_omitted"] == 20
+
+
+def test_omits_summary_totals_and_rows_without_valid_date_or_amount():
+    content = (
+        "Fecha;Descripción;Monto\n"
+        "2026-04-01;Venta mostrador;250000\n"
+        ";TOTAL;250000\n"
+        ";TOTAL NETO;250000\n"
+        ";SUBTOTAL;250000\n"
+        "sin fecha;Servicio;15000\n"
+        "2026-04-02;Compra sin monto válido;no-numérico\n"
+        "2026-04-03;Compra sin monto;\n"
+        "2026-04-04;Arriendo;800000\n"
+    ).encode("utf-8")
+    frame = read_transaction_file(content, "resumen_con_totales.csv")
+    normalized = normalize_transactions(frame, "Fecha", "Descripción", "Monto")
+
+    assert normalized["descripcion"].tolist() == ["Venta mostrador", "Arriendo"]
+    assert normalized["monto"].tolist() == [250000.0, 800000.0]
+    assert frame.attrs["rows_omitted"] == 6
+    assert not frame["Descripción"].str.contains("TOTAL|SUBTOTAL", case=False).any()

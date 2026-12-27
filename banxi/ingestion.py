@@ -1,6 +1,7 @@
 """Robust CSV and Excel loading for bank transaction statements."""
 
 import csv
+import math
 import unicodedata
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -9,7 +10,7 @@ import pandas as pd
 
 from .config import MAX_UPLOAD_BYTES
 from .errors import FileProcessingError
-from .validation import _parse_amount
+from .validation import _parse_amount, _parse_date
 
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx"}
 DELIMITERS = (",", ";", "\t")
@@ -71,8 +72,13 @@ def _is_empty_row(row: pd.Series) -> bool:
 
 
 def _is_footer_row(row: pd.Series) -> bool:
-    text = " ".join(_normalized_heading(value) for value in row if not pd.isna(value))
-    return any(term in text for term in ("saldo final", "saldo al cierre", "saldo de cierre", "total movimientos", "totales", "total debitos", "total creditos"))
+    values = [_normalized_heading(value) for value in row if not pd.isna(value) and str(value).strip()]
+    footer_labels = ("saldo final", "saldo al cierre", "saldo de cierre", "gran total", "total", "subtotal", "total neto")
+    return any(
+        any(value == label or value.startswith(label + " ") for label in footer_labels)
+        or value in {"totales", "resumen de movimientos"}
+        for value in values
+    )
 
 
 def _merge_debit_credit(frame: pd.DataFrame) -> pd.DataFrame:
@@ -83,14 +89,41 @@ def _merge_debit_credit(frame: pd.DataFrame) -> pd.DataFrame:
     result = frame.copy()
     debit_values = result[debit].map(_parse_amount) if debit is not None else pd.Series(0.0, index=result.index)
     credit_values = result[credit].map(_parse_amount) if credit is not None else pd.Series(0.0, index=result.index)
+    has_amount = debit_values.notna() | credit_values.notna()
     debit_values = debit_values.fillna(0).abs()
     credit_values = credit_values.fillna(0).abs()
-    result["Monto"] = credit_values - debit_values
+    result["Monto"] = (credit_values - debit_values).where(has_amount)
     if debit is not None:
         result = result.drop(columns=[debit])
     if credit is not None and credit in result:
         result = result.drop(columns=[credit])
     return result
+
+
+def _valid_transaction_rows(frame: pd.DataFrame) -> pd.Series:
+    """Keep rows with a recognizable date and one finite amount value."""
+    date_column = next(
+        (column for column in frame.columns if any(term in _normalized_heading(column) for term in ("fecha", "date"))),
+        None,
+    )
+    amount_column = next(
+        (column for column in frame.columns if any(term in _normalized_heading(column) for term in ("monto", "valor", "importe", "amount"))),
+        None,
+    )
+    if date_column is None or amount_column is None:
+        return pd.Series(True, index=frame.index)
+
+    def valid_date(value) -> bool:
+        return not pd.isna(value) and str(value).strip() != "" and not pd.isna(_parse_date(value))
+
+    def valid_amount(value) -> bool:
+        parsed = _parse_amount(value)
+        try:
+            return not pd.isna(parsed) and math.isfinite(float(parsed))
+        except (TypeError, ValueError, OverflowError):
+            return False
+
+    return frame[date_column].map(valid_date) & frame[amount_column].map(valid_amount)
 
 
 def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYTES) -> pd.DataFrame:
@@ -145,6 +178,9 @@ def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYT
     frame = frame.loc[keep].reset_index(drop=True)
     omitted = before - len(frame) + header_row
     frame = _merge_debit_credit(frame)
+    valid_rows = _valid_transaction_rows(frame)
+    omitted += int((~valid_rows).sum())
+    frame = frame.loc[valid_rows].reset_index(drop=True)
     frame.attrs["rows_omitted"] = omitted
     if frame.empty:
         raise FileProcessingError("El archivo no contiene movimientos para procesar.")

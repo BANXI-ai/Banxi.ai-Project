@@ -212,7 +212,7 @@ try:
     df = read_transaction_file(BytesIO(file_bytes), archivo.name)
     omitted_rows = int(df.attrs.get("rows_omitted", 0))
     if omitted_rows:
-        st.caption(f"Se omitieron {omitted_rows} filas vacías, de metadatos o de totales/saldo final.")
+        st.caption(f"Se omitieron {omitted_rows} filas de metadatos, resumen/totales, vacías o con fecha/monto inválido.")
 except BanxiError as exc:
     st.error(str(exc))
     st.stop()
