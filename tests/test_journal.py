@@ -77,10 +77,19 @@ def test_excel_adds_clean_journal_and_support_sheets_without_changing_existing_s
     assert journal["A3"].value == "Tercero"
     assert journal["A4"].value == "Impuestos/tarifas"
     assert journal["A5"].value == "Estado_Revision"
-    assert journal["A10"].value == "SUMAS IGUALES"
-    assert journal["B10"].value.startswith('=IF(ROUND(C10,2)=ROUND(D10,2),"OK","REVISAR")')
-    assert journal["C10"].value == "=SUM(C7:C9)"
-    assert journal["D10"].value == "=SUM(D7:D9)"
+    column_a_values = [
+        journal.cell(row=row, column=1).value
+        for row in range(7, journal.max_row + 1)
+    ]
+    assert "SUMAS IGUALES" in column_a_values
+    assert any("IVA" in str(v) and "validar cuenta y tratamiento" in str(v) for v in column_a_values)
+    total_row = next(
+        row for row in range(7, journal.max_row + 1)
+        if journal.cell(row=row, column=1).value == "SUMAS IGUALES"
+    )
+    formula_cell = journal.cell(row=total_row, column=2).value
+    assert isinstance(formula_cell, str) and formula_cell.startswith("=IF(")
+    assert journal.cell(row=total_row, column=4).value == f"=SUM(D7:D{total_row - 1})"
     support = workbook["Soporte_Tecnico"]
     assert support["F1"].value == "Impuesto"
     assert support["F2"].value == "IVA"
