@@ -249,6 +249,8 @@ def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
 
 
 st.set_page_config(page_title="BANXI | Finanzas claras", layout="wide")
+from banxi.paquete1 import aplicar_fix_uploader_clic
+aplicar_fix_uploader_clic()
 st.markdown(
     """
     <style>

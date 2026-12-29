@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import math
 import re
@@ -144,3 +144,21 @@ def write_soporte_tecnico_audit(
     for offset, (k, v) in enumerate(rows):
         ws.cell(row=start_row + offset, column=1, value=k)
         ws.cell(row=start_row + offset, column=2, value=v)
+
+def aplicar_fix_uploader_clic() -> None:
+    import streamlit as st
+    st.markdown(
+        """
+        <style>
+        [data-testid="stFileUploader"] { position: relative; z-index: 20; }
+        [data-testid="stFileUploader"]::before,
+        [data-testid="stFileUploader"]::after { pointer-events: none !important; }
+        [data-testid="stFileUploader"] section[data-testid="stFileUploaderDropzone"],
+        [data-testid="stFileUploader"] section[data-testid="stFileUploaderDropzone"] * {
+            position: relative; z-index: 21; pointer-events: auto !important;
+        }
+        [data-testid="stAppViewBlockContainer"] { padding-bottom: 6rem; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
