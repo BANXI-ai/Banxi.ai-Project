@@ -350,3 +350,37 @@ def build_excel_report(
         raise
     except Exception as exc:
         raise ExportError("No se pudo generar el informe Excel.") from exc
+
+PUC_BANXI_REF = {
+    "Ventas": ("4135", "Comercio al por mayor y al por menor"),
+    "Otros ingresos": ("4210", "Ingresos financieros"),
+    "Proveedores / Costo de venta": ("6135", "Costo de ventas comercio"),
+    "Arriendo": ("5120", "Arrendamientos"),
+    "Servicios públicos": ("5135", "Servicios"),
+    "Gastos de oficina / Papelería": ("5195", "Diversos / Útiles y papelería"),
+    "Nómina / Honorarios": ("5105", "Gastos de personal"),
+    "Comisiones bancarias": ("530505", "Gastos bancarios"),
+    "Impuestos": ("5115", "Impuestos"),
+    "Transporte y mensajería": ("513550", "Transporte y fletes"),
+    "Devoluciones / Anulaciones": ("4175", "Devoluciones en ventas"),
+    "Otros gastos": ("5395", "Gastos diversos"),
+    "Transferencia entre cuentas propias": ("1110", "Bancos / Traslado interno"),
+    "Aporte de capital / Socio": ("3115", "Capital social"),
+}
+
+def poblar_resumen_referencia_banxi(wb, df_mov):
+    """Agrega una hoja Resumen_Valores con totales calculados para visores sin recálculo."""
+    if df_mov is None or df_mov.empty or "Categoría" not in df_mov.columns or "Monto" not in df_mov.columns:
+        return
+    if "Resumen_Valores" in wb.sheetnames:
+        del wb["Resumen_Valores"]
+    ws = wb.create_sheet(title="Resumen_Valores")
+    ws.append(["Categoría", "PUC_Ref", "Total_COP", "Porcentaje_Ingresos"])
+    ingresos = float(df_mov[df_mov["Monto"] > 0]["Monto"].sum())
+    grp = df_mov.groupby("Categoría", as_index=False)["Monto"].sum()
+    for _, row in grp.iterrows():
+        cat = str(row["Categoría"])
+        total = float(row["Monto"])
+        puc = PUC_BANXI_REF.get(cat, ("", ""))[0]
+        pct = (total / ingresos) if ingresos else 0.0
+        ws.append([cat, puc, total, pct])
