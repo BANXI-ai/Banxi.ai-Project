@@ -17,7 +17,7 @@ def test_exports_both_sheets_and_neutralizes_formula_like_text():
     summary = pd.DataFrame({"categoria": ["Otros gastos"], "monto": [-12.0]})
     data = build_excel_report(transactions, summary)
     workbook = load_workbook(BytesIO(data), data_only=False)
-    assert workbook.sheetnames == ["Movimientos", "Resumen", "Asientos_Contables", "Soporte_Tecnico"]
+    assert workbook.sheetnames == ["Movimientos", "Resumen", "Asientos_Contables", "Soporte_Tecnico", "Resumen_Valores"]
     cell = workbook["Movimientos"]["B2"]
     assert cell.data_type == "s"
     assert cell.value.startswith("'=HYPERLINK")

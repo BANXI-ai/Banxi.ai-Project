@@ -371,7 +371,10 @@ PUC_BANXI_REF = {
 
 def poblar_resumen_referencia_banxi(wb, df_mov):
     """Agrega una hoja Resumen_Valores con totales calculados para visores sin recálculo."""
-    if df_mov is None or df_mov.empty or "Categoría" not in df_mov.columns or "Monto" not in df_mov.columns:
+    if df_mov is None or df_mov.empty:
+        return
+    df_mov = df_mov.rename(columns={"categoria": "Categoría", "monto": "Monto"})
+    if "Categoría" not in df_mov.columns or "Monto" not in df_mov.columns:
         return
     if "Resumen_Valores" in wb.sheetnames:
         del wb["Resumen_Valores"]
