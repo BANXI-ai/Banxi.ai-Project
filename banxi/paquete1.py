@@ -162,3 +162,49 @@ def aplicar_fix_uploader_clic() -> None:
         """,
         unsafe_allow_html=True,
     )
+def render_bottom_export_bar(default_client: str = "cliente"):
+    """Mantiene cliente, fecha y hora (Bogotá -05:00) anclados al fondo."""
+    import streamlit as st
+
+    st.session_state.setdefault("banxi_cliente_archivo", default_client)
+    st.session_state.setdefault("banxi_incluir_fecha", True)
+    st.session_state.setdefault("banxi_incluir_hora", True)
+
+    st.markdown(
+        """
+        <style>
+        .banxi-bottom-anchor {
+            position: sticky;
+            bottom: 0;
+            z-index: 50;
+            background: rgba(14, 17, 23, 0.96);
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 0.65rem 0.85rem 0.45rem 0.85rem;
+            margin-top: 1.25rem;
+            backdrop-filter: blur(6px);
+        }
+        </style>
+        <div class="banxi-bottom-anchor"></div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container():
+        st.caption("Archivo y hora local (Bogotá -05:00) — siempre al fondo")
+        c1, c2, c3 = st.columns([2.4, 1, 1])
+        with c1:
+            cliente = st.text_input(
+                "Nombre del cliente",
+                key="banxi_cliente_archivo",
+                placeholder="Ej. ABC_SAS",
+            )
+        with c2:
+            incluir_fecha = st.checkbox("Incluir fecha", key="banxi_incluir_fecha")
+        with c3:
+            incluir_hora = st.checkbox("Incluir hora", key="banxi_incluir_hora")
+
+    return {
+        "client_name": (cliente or "cliente").strip(),
+        "include_date": bool(incluir_fecha),
+        "include_time": bool(incluir_hora),
+    }

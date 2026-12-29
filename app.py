@@ -1,6 +1,6 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
-from banxi.paquete1 import (
+from banxi.paquete1 import (, render_bottom_export_bar
     clean_export_filename,
     render_step01_mode_selector,
     render_upload_ux_gate,
@@ -249,7 +249,7 @@ def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
 
 
 st.set_page_config(page_title="BANXI | Finanzas claras", layout="wide")
-from banxi.paquete1 import aplicar_fix_uploader_clic
+from banxi.paquete1 import aplicar_fix_uploader_clic, render_bottom_export_bar
 aplicar_fix_uploader_clic()
 st.markdown(
     """
@@ -603,3 +603,7 @@ if "datos_banxi" in st.session_state:
         )
     except BanxiError as exc:
         st.error(str(exc))
+
+
+# Pie de exportación siempre visible al final
+_banxi_bar = render_bottom_export_bar()
