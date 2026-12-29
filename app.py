@@ -587,13 +587,13 @@ if "datos_banxi" in st.session_state:
 
     _section_heading("04", "Exportar informe", "Descarga el detalle y el resumen financiero")
     try:
+        tax_configs = _render_tax_configuration(editados)
         client_name = st.text_input("Nombre del cliente o negocio (opcional)")
         include_timestamp = st.checkbox("Incluir hora en el nombre (útil para pruebas)", value=False)
         export_filename = build_export_filename(
             editados, archivo.name, client_name, include_timestamp=include_timestamp
         )
         st.markdown(f'<div class="banxi-filename">{export_filename}</div>', unsafe_allow_html=True)
-        tax_configs = _render_tax_configuration(editados)
         report = build_excel_report(editados, include_puc=include_puc, tax_configs=tax_configs)
         st.download_button(
             "Descargar informe Excel",
@@ -606,5 +606,3 @@ if "datos_banxi" in st.session_state:
         st.error(str(exc))
 
 
-# Pie de exportación siempre visible al final
-_banxi_bar = render_bottom_export_bar()
