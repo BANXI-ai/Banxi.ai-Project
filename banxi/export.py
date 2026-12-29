@@ -94,7 +94,35 @@ def _excel_money_width(values) -> int:
     return max(20, (max(lengths) + 2) if lengths else 20)
 
 
-def _add_journal_worksheets(workbook: Workbook, transactions: pd.DataFrame, tax_configs: dict | None) -> None:
+
+def _append_paquete1_audit(support_ws, audit_meta: dict | None) -> None:
+    if not audit_meta:
+        return
+    start_row = support_ws.max_row + 2 if support_ws.max_row > 1 else 1
+    modes = audit_meta.get("modes") or []
+    batch_req = bool(audit_meta.get("batch_required", False))
+    batch_acc = bool(audit_meta.get("batch_accepted", False))
+    rows = [
+        ("Campo", "Valor"),
+        ("Archivo_Exportado", audit_meta.get("clean_name", "N/A")),
+        ("Modos_Seleccionados", ", ".join(modes) if modes else "Ninguno"),
+        ("Hoja_Origen", audit_meta.get("sheet") or "N/A"),
+        ("Tamano_MB", audit_meta.get("size_mb", 0.0)),
+        ("PROCESAMIENTO_POR_LOTES", "SI (>15 MB)" if batch_req else "NO"),
+        ("Lotes_Estimados", audit_meta.get("batches", 1)),
+        ("Consentimiento_Obligatorio_Aceptado", "SI" if batch_acc else "NO"),
+        (
+            "Nota_Auditoria",
+            "Procesado por partes: verificar cruces, duplicados y partida doble antes de contabilizar."
+            if batch_req
+            else "Verificar partida doble y soportes antes de contabilizar.",
+        ),
+    ]
+    for offset, (k, v) in enumerate(rows):
+        support_ws.cell(row=start_row + offset, column=1, value=k)
+        support_ws.cell(row=start_row + offset, column=2, value=v)
+
+def _add_journal_worksheets(workbook: Workbook, transactions: pd.DataFrame, tax_configs: dict | None, audit_meta: dict | None = None) -> None:
     entries = build_journal_entries(transactions, tax_configs)
     journal = workbook.create_sheet("Asientos_Contables")
     support = workbook.create_sheet("Soporte_Tecnico")

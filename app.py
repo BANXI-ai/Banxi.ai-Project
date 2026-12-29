@@ -1,5 +1,10 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
+from banxi.paquete1 import (
+    clean_export_filename,
+    render_step01_mode_selector,
+    render_upload_ux_gate,
+)
 import hashlib
 from io import BytesIO
 import time
@@ -349,6 +354,11 @@ st.markdown(
 
 _section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 15 MB")
 archivo = st.file_uploader("Selecciona un archivo", type=["csv", "xlsx"], label_visibility="collapsed", key="banxi_upload")
+_selected_modes = render_step01_mode_selector()
+_selected_sheet, _batch_consent, _can_continue = render_upload_ux_gate(archivo)
+st.session_state["banxi_audit_meta"] = {"modes": _selected_modes, "sheet": _selected_sheet, "batch_required": _batch_consent.required, "batch_accepted": _batch_consent.accepted, "size_mb": _batch_consent.size_mb, "batches": _batch_consent.estimated_batches, "clean_name": clean_export_filename(getattr(archivo, "name", None))}
+if archivo is not None and not _can_continue:
+    st.stop()
 if archivo is None:
     st.info("Carga un extracto para comenzar. Puedes elegir las columnas después de subirlo.")
     st.stop()
