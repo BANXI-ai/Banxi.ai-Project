@@ -1,6 +1,7 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
-from banxi.paquete1 import (, render_bottom_export_bar
+from banxi.paquete1 import (
+    render_bottom_export_bar,
     clean_export_filename,
     render_step01_mode_selector,
     render_upload_ux_gate,
