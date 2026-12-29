@@ -64,6 +64,14 @@ def _auto_width(ws, minimum=10, maximum=60, margin=3):
         ws.column_dimensions[get_column_letter(column)].width = min(max(longest + margin, minimum), maximum)
 
 
+def _bogota_now():
+    from datetime import datetime, timedelta, timezone
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo('America/Bogota'))
+    except Exception:
+        return datetime.now(timezone(timedelta(hours=-5)))
+
 def build_export_filename(
     transactions: pd.DataFrame,
     source_filename: str,
@@ -85,7 +93,7 @@ def build_export_filename(
     else:
         months = sorted(dates.dt.to_period("M").astype(str).unique())
         period = months[0] if len(months) == 1 else f"{months[0]}_a_{months[-1]}"
-    timestamp = f"_{datetime.now().strftime('%H%M')}" if include_timestamp else ""
+    timestamp = f"_{_bogota_now().strftime("%H%M")}" if include_timestamp else ""
     return f"BANXI_{label}_{period}{timestamp}.xlsx"
 
 
