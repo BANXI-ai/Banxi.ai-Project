@@ -344,6 +344,7 @@ def build_excel_report(
         workbook.calculation.calcMode = "auto"
 
         buffer = BytesIO()
+        poblar_resumen_referencia_banxi(workbook, transactions)
         workbook.save(buffer)
         return buffer.getvalue()
     except ExportError:
