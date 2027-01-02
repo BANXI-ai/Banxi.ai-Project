@@ -716,6 +716,40 @@ st.markdown(
       .stApp div[data-testid="stFormSubmitButton"] button:focus-visible {outline:2px solid rgba(103,232,249,.7)!important;outline-offset:2px!important;}
       .stApp div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
       .stApp div[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within {border-color:rgba(103,232,249,.62)!important;box-shadow:0 0 0 2px rgba(34,211,238,.11)!important;}
+      /* Streamlit 1.69 surfaces: these declarations intentionally close the theme cascade. */
+      .stApp [data-testid="stAppViewContainer"] {background:radial-gradient(ellipse 58% 30% at 8% 0%,rgba(34,211,238,.055),transparent 72%),radial-gradient(ellipse 60% 32% at 92% 0%,rgba(99,102,241,.09),transparent 74%),#090D14!important;}
+      .stApp [data-testid="stAppViewContainer"] [data-testid="stMain"] {background:transparent!important;}
+      .stApp section[data-testid="stSidebar"],
+      .stApp section[data-testid="stSidebar"] > div,
+      .stApp section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {background:linear-gradient(160deg,rgba(15,23,34,.94),rgba(9,13,20,.96))!important;border-right:1px solid rgba(45,212,191,.12)!important;backdrop-filter:blur(16px)!important;}
+      .stApp [data-testid="stPopover"] {border-radius:12px!important;}
+      .stApp [data-testid="stPopover"] button,
+      .stApp [data-testid="stPopoverButton"] button {background:rgba(17,26,38,.76)!important;border:1px solid rgba(148,163,184,.2)!important;border-radius:11px!important;color:#DCE6F0!important;box-shadow:0 7px 18px rgba(0,0,0,.16)!important;}
+      .stApp [data-testid="stPopover"] button:hover,
+      .stApp [data-testid="stPopoverButton"] button:hover {background:rgba(24,39,51,.88)!important;border-color:rgba(45,212,191,.42)!important;}
+      [data-testid="stPopoverBody"],
+      [data-baseweb="popover"] [role="dialog"] {background:linear-gradient(145deg,rgba(20,29,42,.97),rgba(9,14,22,.98))!important;border:1px solid rgba(34,211,238,.2)!important;border-radius:16px!important;box-shadow:0 24px 60px rgba(0,0,0,.46)!important;backdrop-filter:blur(18px)!important;}
+      .stApp [data-testid="stExpander"],
+      .stApp details[data-testid="stExpander"],
+      .stApp [data-testid="stExpander"] details {background:rgba(16,24,36,.76)!important;border:1px solid rgba(148,163,184,.17)!important;border-radius:13px!important;box-shadow:0 12px 30px rgba(0,0,0,.19)!important;backdrop-filter:blur(14px)!important;}
+      .stApp [data-testid="stExpander"]:hover,
+      .stApp details[data-testid="stExpander"]:hover {border-color:rgba(34,211,238,.34)!important;}
+      .stApp .banxi-steps {background:rgba(13,20,30,.8)!important;border:1px solid rgba(148,163,184,.17)!important;box-shadow:0 16px 38px rgba(0,0,0,.24)!important;backdrop-filter:blur(16px)!important;}
+      .stApp .banxi-steps .banxi-step:first-child {background:rgba(99,102,241,.13)!important;box-shadow:inset 0 2px 0 rgba(99,102,241,.72)!important;}
+      .stApp .banxi-steps .banxi-step:hover {background:rgba(34,211,238,.075)!important;border-color:rgba(34,211,238,.34)!important;}
+      .stApp .banxi-steps .banxi-step:focus-visible {outline:2px solid rgba(45,212,191,.6)!important;outline-offset:-3px!important;}
+      .stApp [data-testid="stButton"] button[kind="primary"],
+      .stApp [data-testid="stFormSubmitButton"] button[kind="primary"],
+      .stApp [data-testid="stDownloadButton"] button,
+      .stApp button[data-testid="stBaseButton-primary"] {background:linear-gradient(135deg,rgba(99,102,241,.72),rgba(35,67,83,.82))!important;border:1px solid rgba(99,102,241,.42)!important;color:#F8FAFC!important;box-shadow:0 8px 24px rgba(49,46,129,.22)!important;}
+      .stApp [data-testid="stButton"] button[kind="primary"]:hover,
+      .stApp [data-testid="stFormSubmitButton"] button[kind="primary"]:hover,
+      .stApp [data-testid="stDownloadButton"] button:hover,
+      .stApp button[data-testid="stBaseButton-primary"]:hover {background:linear-gradient(135deg,rgba(99,102,241,.84),rgba(25,93,101,.84))!important;border-color:rgba(34,211,238,.56)!important;box-shadow:0 10px 26px rgba(34,211,238,.13)!important;}
+      .stApp [data-testid="stButton"] button:focus-visible,
+      .stApp [data-testid="stFormSubmitButton"] button:focus-visible,
+      .stApp [data-testid="stDownloadButton"] button:focus-visible,
+      .stApp [data-testid="stPopover"] button:focus-visible {outline:2px solid #2dd4bf!important;outline-offset:2px!important;}
     </style>
     """,
     unsafe_allow_html=True,
