@@ -12,7 +12,7 @@ from openpyxl.utils import get_column_letter
 
 from .config import CATEGORIES, NON_OPERATIONAL_CATEGORIES, PUC_REFERENTIAL, PUC_REFERENTIAL_NOTE
 from .errors import ExportError
-from .journal import build_journal_entries, build_technical_support
+from .journal import build_journal_entries, build_technical_audit, build_technical_support
 
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 BRAND_INDIGO = "5B5CE2"
@@ -103,7 +103,12 @@ def _excel_money_width(values) -> int:
 
 
 
-def _add_journal_worksheets(workbook: Workbook, transactions: pd.DataFrame, tax_configs: dict | None) -> None:
+def _add_journal_worksheets(
+    workbook: Workbook,
+    transactions: pd.DataFrame,
+    tax_configs: dict | None,
+    audit_context: dict | None = None,
+) -> None:
     entries = build_journal_entries(transactions, tax_configs)
     journal = workbook.create_sheet("Asientos_Contables")
     support = workbook.create_sheet("Soporte_Tecnico")
@@ -183,8 +188,21 @@ def _add_journal_worksheets(workbook: Workbook, transactions: pd.DataFrame, tax_
                 cell.number_format = MONEY_FORMAT
             elif header == "Fecha" and value is not None:
                 cell.number_format = DATE_FORMAT
+    audit_rows = build_technical_audit(entries, audit_context)
+    audit_start = support.max_row + 3
+    support.cell(row=audit_start, column=1, value="Campo").font = Font(bold=True, color=WHITE)
+    support.cell(row=audit_start, column=2, value="Valor").font = Font(bold=True, color=WHITE)
+    for cell in support[audit_start][:2]:
+        cell.fill = PatternFill("solid", fgColor=BRAND_INDIGO)
+    for row_number, (label, value) in enumerate(audit_rows, start=audit_start + 1):
+        support.cell(row=row_number, column=1, value=_safe_excel_text(label)).font = Font(bold=label == "Revisión humana")
+        value_cell = support.cell(row=row_number, column=2, value=_safe_excel_text(value))
+        if label in {"Débitos propuestos COP", "Créditos propuestos COP"}:
+            value_cell.number_format = MONEY_FORMAT
+        if label == "Revisión humana":
+            value_cell.font = Font(bold=True, color="A83D38")
     support.freeze_panes = "A2"
-    support.auto_filter.ref = support.dimensions
+    support.auto_filter.ref = f"A1:{get_column_letter(len(support_data.columns))}{len(support_data) + 1}"
     _auto_width(support, minimum=13, maximum=52, margin=3)
 
 
@@ -194,6 +212,7 @@ def build_excel_report(
     *,
     include_puc: bool = False,
     tax_configs: dict | None = None,
+    audit_context: dict | None = None,
 ) -> bytes:
     """Build Movimientos and formula-driven Resumen workbook sheets."""
     try:
@@ -307,7 +326,7 @@ def build_excel_report(
             note.alignment = Alignment(wrap_text=True, vertical="top")
             summary_sheet.row_dimensions[note_row].height = 30
 
-        _add_journal_worksheets(workbook, transactions, tax_configs)
+        _add_journal_worksheets(workbook, transactions, tax_configs, audit_context)
 
         summary_sheet.freeze_panes = "A2"
         _auto_width(movements, minimum=12, maximum=60, margin=3)

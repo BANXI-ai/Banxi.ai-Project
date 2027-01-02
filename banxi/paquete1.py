@@ -39,11 +39,21 @@ def render_step01_mode_selector() -> list[str]:
     )
     st.session_state["selected_modes"] = selected
 
+    with st.expander("Guía rápida: qué revisar en cada paso"):
+        st.write("1. Carga un extracto CSV/XLSX de hasta 15 MiB o activa el modo demo.")
+        st.write("2. Confirma las columnas y revisa duplicados o advertencias antes de categorizar.")
+        st.write("3. Usa los módulos seleccionados para revisar conciliación, referencias PUC o reglas tributarias.")
+        st.write("4. Exporta el informe y valida cada propuesta antes de usarla contablemente.")
+
     with st.expander("Qué cambia según tu selección"):
         st.write("- **Conciliación bancaria:** muestra la carga del auxiliar y el cruce por fecha y monto.")
         st.write("- **Asientos contables (PUC):** muestra la referencia PUC y activa la columna en Movimientos.")
         st.write("- **Revisión tributaria:** muestra controles para reglas manuales de IVA, Retefuente y ReteICA.")
         st.write("- La plantilla empresarial aún no está implementada.")
+
+    with st.expander("Privacidad y revisión"):
+        st.write("El modo demo usa cinco movimientos ficticios creados en memoria; no lee ni cambia archivos del usuario.")
+        st.write("La categorización con Gemini requiere consentimiento. Los asientos e impuestos exportados son propuestas para revisión humana.")
 
     if not selected:
         st.warning("Selecciona al menos un modo para habilitar los siguientes pasos.")

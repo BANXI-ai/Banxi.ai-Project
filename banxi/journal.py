@@ -177,3 +177,40 @@ def build_technical_support(entries: list[dict[str, Any]]) -> pd.DataFrame:
         "Impuesto", "Tarifa_pct", "Base_COP", "Modo", "Valor_Impuesto_COP", "Estado_Revision",
     )
     return pd.DataFrame(rows, columns=columns)
+
+
+def build_technical_audit(
+    entries: list[dict[str, Any]], audit_context: dict[str, Any] | None = None
+) -> list[tuple[str, str | float | int]]:
+    """Build an additive, human-readable audit block for the support worksheet."""
+    context = audit_context or {}
+    debit_total = sum(
+        float(line["Débito"]) for entry in entries for line in entry["lineas"]
+    )
+    credit_total = sum(
+        float(line["Crédito"]) for entry in entries for line in entry["lineas"]
+    )
+    balanced_count = sum(
+        round(sum(float(line["Débito"]) for line in entry["lineas"]), 2)
+        == round(sum(float(line["Crédito"]) for line in entry["lineas"]), 2)
+        for entry in entries
+    )
+    applied_rules = sorted({
+        f"{tax['tax_name']} {tax['rate_percent']:g}% {tax['mode']} (base ${tax['base_cop']:,.2f})"
+        for entry in entries for tax in entry["impuestos"]
+    })
+    warnings = [str(item) for item in context.get("warnings", []) if str(item).strip()]
+    return [
+        ("AUDITORÍA BANXI", "Trazabilidad y revisión humana"),
+        ("Modos seleccionados", ", ".join(context.get("selected_modes", [])) or "Ninguno"),
+        ("Archivo demo", "Sí; datos ficticios en memoria" if context.get("is_demo") else "No"),
+        ("Tamaño de archivo (MiB)", float(context.get("file_size_mib", 0.0))),
+        ("Reglas tributarias aplicadas", "; ".join(applied_rules) or "Ninguna regla manual activa"),
+        ("Asientos propuestos", len(entries)),
+        ("Asientos balanceados", balanced_count),
+        ("Débitos propuestos COP", round(debit_total, 2)),
+        ("Créditos propuestos COP", round(credit_total, 2)),
+        ("Resumen partida doble", "Cuadra" if round(debit_total, 2) == round(credit_total, 2) else "Diferencia: revisar"),
+        ("Revisión humana", "OBLIGATORIA antes de contabilizar o declarar."),
+        ("Advertencias de calidad", " | ".join(warnings) or "Ninguna detectada por los controles disponibles."),
+    ]

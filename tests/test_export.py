@@ -23,6 +23,38 @@ def test_exports_both_sheets_and_neutralizes_formula_like_text():
     assert cell.value.startswith("'=HYPERLINK")
 
 
+def test_support_sheet_appends_audit_trail_without_changing_base_columns():
+    transactions = pd.DataFrame({
+        "fecha": [pd.Timestamp("2026-01-01")],
+        "descripcion": ["Venta de prueba"],
+        "monto": [119000.0],
+        "categoria": ["Ventas"],
+    })
+    tax_configs = {
+        "row:0": {
+            "IVA": {"active": True, "rate_percent": 19, "base_cop": 119000, "mode": "Incluido"},
+        },
+    }
+    workbook = load_workbook(BytesIO(build_excel_report(
+        transactions,
+        tax_configs=tax_configs,
+        audit_context={"selected_modes": ["Revisión tributaria"], "warnings": ["1 fila omitida"]},
+    )), data_only=False)
+    support = workbook["Soporte_Tecnico"]
+    assert [support.cell(row=1, column=column).value for column in range(1, 12)] == [
+        "Asiento_ID", "Movimiento_ID", "Fecha", "Categoría", "Monto_Banco_COP",
+        "Impuesto", "Tarifa_pct", "Base_COP", "Modo", "Valor_Impuesto_COP", "Estado_Revision",
+    ]
+    audit = {
+        support.cell(row=row, column=1).value: support.cell(row=row, column=2).value
+        for row in range(1, support.max_row + 1)
+    }
+    assert audit["Reglas tributarias aplicadas"].startswith("IVA 19% Incluido")
+    assert audit["Resumen partida doble"] == "Cuadra"
+    assert audit["Revisión humana"].startswith("OBLIGATORIA")
+    assert "1 fila omitida" in audit["Advertencias de calidad"]
+
+
 def test_keeps_decimal_precision_and_formats_movement_cells():
     transactions = pd.DataFrame({
         "fecha": [pd.Timestamp("2026-12-01")] * 7,

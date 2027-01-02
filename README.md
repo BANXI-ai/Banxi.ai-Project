@@ -64,6 +64,12 @@ Antes de categorizar, la interfaz explica que las descripciones y los montos se 
 
 El panel muestra ingresos, gastos, balance y cantidad de movimientos; permite filtrar por descripción, tipo y categoría, editar categorías y revisar alertas de signos que podrían ser inconsistentes. El informe Excel conserva montos con dos decimales, fechas sin hora, textos protegidos contra fórmulas y una hoja `Resumen` con fórmulas que Excel recalcula al editar movimientos.
 
+### Prueba rápida y auditoría
+
+En el Paso 01 puedes descargar un CSV de ejemplo o activar el modo demo. El demo crea cinco movimientos ficticios en memoria, asigna categorías localmente y no requiere Gemini ni una clave API; al desactivarlo vuelve el flujo normal de carga, que conserva el límite de 15 MiB. El estimador muestra horas aproximadas suponiendo un minuto manual por fila procesada.
+
+`Soporte_Tecnico` mantiene sus columnas base y agrega un bloque con modos, reglas tributarias manuales, balance de partida doble, tamaño del archivo, advertencias de calidad y el aviso de revisión humana obligatoria. Archivos mayores a 10 MiB reciben una nota de revisión adicional; el tope de carga continúa en 15 MiB.
+
 El selector de alcance habilita estos módulos reales:
 
 - **Conciliación bancaria:** permite cargar un auxiliar adicional y comparar por fecha y monto, consumiendo cada movimiento una sola vez. No implementa tolerancias configurables ni conciliación difusa.

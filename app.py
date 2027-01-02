@@ -24,6 +24,13 @@ from banxi.access import (
     session_cooldown_remaining,
 )
 from banxi.categorization import categorize_transactions
+from banxi.demo import (
+    DEMO_CSV,
+    DEMO_FILENAME,
+    categorize_demo_transactions,
+    estimate_hours_saved,
+    make_demo_upload,
+)
 from banxi.config import (
     CATEGORIES,
     GEMINI_COOLDOWN_SECONDS,
@@ -31,6 +38,7 @@ from banxi.config import (
     NON_OPERATIONAL_CATEGORIES,
     PUC_REFERENTIAL,
     PUC_REFERENTIAL_NOTE,
+    RECOMMENDED_UPLOAD_BYTES,
     get_api_key,
 )
 from banxi.errors import BanxiError
@@ -98,6 +106,57 @@ def _filter_transactions(frame: pd.DataFrame, search: str, type_filter: str, cat
     if category_filter != "Todas":
         mask &= frame["categoria"] == category_filter
     return frame.loc[mask].copy()
+
+
+def _render_gemini_categorization(datos: pd.DataFrame, selected_modes: list[str]) -> None:
+    mask_sensitive = st.checkbox(
+        "Ocultar posibles números de cuenta, NIT o cédulas antes de enviar a Gemini",
+        value=True,
+        key="banxi_privacy_mask",
+    )
+    st.info(
+        "Antes de categorizar: las descripciones y los montos de este archivo se enviarán a Google Gemini para su clasificación."
+    )
+    acepta_envio_a_gemini = st.checkbox(
+        "Acepto enviar las descripciones y los montos del archivo a Google Gemini para clasificarlos.",
+        key="banxi_gemini_consent",
+    )
+    gemini_cooldown_remaining = session_cooldown_remaining(
+        st.session_state,
+        key=GEMINI_LAST_REQUEST_KEY,
+        seconds=GEMINI_COOLDOWN_SECONDS,
+    )
+    too_many_rows = len(datos) > MAX_CATEGORIZATION_ROWS
+    if too_many_rows:
+        st.warning(f"El piloto permite categorizar hasta {MAX_CATEGORIZATION_ROWS} movimientos por archivo.")
+    elif gemini_cooldown_remaining:
+        st.caption(f"Espera {gemini_cooldown_remaining} segundos antes de iniciar otra categorización.")
+
+    if st.button(
+        "Categorizar con Gemini",
+        type="primary",
+        disabled=not acepta_envio_a_gemini or too_many_rows or gemini_cooldown_remaining > 0,
+    ):
+        api_key = obtener_api_key()
+        if not api_key:
+            st.error("Falta configurar GEMINI_API_KEY en los Secrets de Streamlit o en el entorno.")
+            st.stop()
+        try:
+            mark_session_request(st.session_state, key=GEMINI_LAST_REQUEST_KEY)
+            with st.spinner("Analizando movimientos..."):
+                progress = st.progress(0.0)
+                st.session_state["datos_banxi"] = categorize(
+                    datos,
+                    api_key,
+                    progress_callback=progress.progress,
+                    mask_sensitive=mask_sensitive,
+                    selected_modes=selected_modes,
+                )
+            st.success("Categorización terminada. Revisa los resultados.")
+        except BanxiError as exc:
+            st.error(str(exc))
+        except Exception:
+            st.error("Ocurrió un error inesperado al analizar el archivo. Revisa el formato e inténtalo de nuevo.")
 
 
 def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
@@ -355,7 +414,19 @@ st.markdown(
 )
 
 _section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 15 MiB")
-archivo = st.file_uploader("Selecciona un archivo", type=["csv", "xlsx"], label_visibility="collapsed", key="banxi_upload")
+usar_demo = st.toggle("Modo demo con datos ficticios", value=False, key="banxi_demo_enabled")
+st.download_button(
+    "Descargar CSV de muestra",
+    data=DEMO_CSV.encode("utf-8"),
+    file_name=DEMO_FILENAME,
+    mime="text/csv",
+    key="banxi_demo_download",
+)
+if usar_demo:
+    archivo = make_demo_upload()
+    st.info("Demo activa: cinco movimientos ficticios se procesan en memoria; no se lee ni modifica un archivo tuyo.")
+else:
+    archivo = st.file_uploader("Selecciona un archivo", type=["csv", "xlsx"], label_visibility="collapsed", key="banxi_upload")
 _selected_modes = render_step01_mode_selector()
 _selected_sheet, _upload_limit, _can_continue = render_upload_ux_gate(archivo)
 if not _selected_modes:
@@ -401,6 +472,9 @@ except BanxiError as exc:
     st.error(str(exc))
     st.stop()
 
+if usar_demo and "datos_banxi" not in st.session_state:
+    st.session_state["datos_banxi"] = categorize_demo_transactions(datos)
+
 preview = datos.head(10).copy()
 preview["fecha"] = preview["fecha"].map(format_date)
 preview["monto"] = preview["monto"].map(format_cop)
@@ -412,56 +486,10 @@ duplicates = find_possible_duplicates(datos)
 if duplicates:
     st.warning(f"Hay {len(duplicates)} filas que podrían ser movimientos duplicados. Revísalas antes de categorizar; no se eliminaron.")
 
-mask_sensitive = st.checkbox(
-    "Ocultar posibles números de cuenta, NIT o cédulas antes de enviar a Gemini",
-    value=True,
-    key="banxi_privacy_mask",
-)
-
-st.info(
-    "Antes de categorizar: las descripciones y los montos de este archivo se enviarán a Google Gemini para su clasificación."
-)
-acepta_envio_a_gemini = st.checkbox(
-    "Acepto enviar las descripciones y los montos del archivo a Google Gemini para clasificarlos.",
-    key="banxi_gemini_consent",
-)
-
-gemini_cooldown_remaining = session_cooldown_remaining(
-    st.session_state,
-    key=GEMINI_LAST_REQUEST_KEY,
-    seconds=GEMINI_COOLDOWN_SECONDS,
-)
-too_many_rows = len(datos) > MAX_CATEGORIZATION_ROWS
-if too_many_rows:
-    st.warning(f"El piloto permite categorizar hasta {MAX_CATEGORIZATION_ROWS} movimientos por archivo.")
-elif gemini_cooldown_remaining:
-    st.caption(f"Espera {gemini_cooldown_remaining} segundos antes de iniciar otra categorización.")
-
-if st.button(
-    "Categorizar con Gemini",
-    type="primary",
-    disabled=not acepta_envio_a_gemini or too_many_rows or gemini_cooldown_remaining > 0,
-):
-    api_key = obtener_api_key()
-    if not api_key:
-        st.error("Falta configurar GEMINI_API_KEY en los Secrets de Streamlit o en el entorno.")
-        st.stop()
-    try:
-        mark_session_request(st.session_state, key=GEMINI_LAST_REQUEST_KEY)
-        with st.spinner("Analizando movimientos..."):
-            progress = st.progress(0.0)
-            st.session_state["datos_banxi"] = categorize(
-                datos,
-                api_key,
-                progress_callback=progress.progress,
-                mask_sensitive=mask_sensitive,
-                selected_modes=_selected_modes,
-            )
-        st.success("Categorización terminada. Revisa los resultados.")
-    except BanxiError as exc:
-        st.error(str(exc))
-    except Exception:
-        st.error("Ocurrió un error inesperado al analizar el archivo. Revisa el formato e inténtalo de nuevo.")
+if usar_demo:
+    st.success("Categorías demo asignadas localmente. No se envían movimientos a Gemini ni se requiere API key.")
+else:
+    _render_gemini_categorization(datos, _selected_modes)
 
 if "datos_banxi" in st.session_state:
     editados = st.session_state["datos_banxi"].copy()
@@ -491,6 +519,7 @@ if "datos_banxi" in st.session_state:
         _kpi("Flujo neto del extracto", format_cop(financials["statement_net"]), "balance")
 
     st.caption(f"Movimientos analizados: {len(editados):,}")
+    st.metric("Ahorro estimado", f"{estimate_hours_saved(len(editados)):.2f} h", help="Estimación orientativa: supone 1 minuto de trabajo manual por fila procesada; no es una medición de tiempo real.")
     non_operating = financials["non_operating"]
     non_operating_items = "".join(
         f'<div class="banxi-nonop-item"><span class="banxi-nonop-label">{category}</span><strong class="banxi-nonop-value">{format_cop(float(non_operating.get(category, 0.0)))}</strong></div>'
@@ -599,7 +628,29 @@ if "datos_banxi" in st.session_state:
             editados, archivo.name, client_name, include_timestamp=include_timestamp
         )
         st.markdown(f'<div class="banxi-filename">{export_filename}</div>', unsafe_allow_html=True)
-        report = build_excel_report(editados, include_puc=include_puc, tax_configs=tax_configs)
+        file_size_bytes = int(getattr(archivo, "size", 0) or 0)
+        audit_warnings = []
+        if file_size_bytes > RECOMMENDED_UPLOAD_BYTES:
+            audit_warnings.append("Archivo por encima del umbral recomendado de 10 MiB; revisar integridad y alcance.")
+        if omitted_rows:
+            audit_warnings.append(f"Se omitieron {omitted_rows} filas durante la lectura.")
+        if duplicates:
+            audit_warnings.append(f"Se detectaron {len(duplicates)} filas marcadas como posibles duplicados.")
+        export_anomalies = find_transaction_anomalies(editados)
+        if export_anomalies:
+            audit_warnings.append(f"Se detectaron {len(export_anomalies)} alertas de coherencia de signo.")
+        audit_context = {
+            "selected_modes": _selected_modes,
+            "is_demo": usar_demo,
+            "file_size_mib": round(file_size_bytes / (1024 * 1024), 2),
+            "warnings": audit_warnings,
+        }
+        report = build_excel_report(
+            editados,
+            include_puc=include_puc,
+            tax_configs=tax_configs,
+            audit_context=audit_context,
+        )
         st.download_button(
             "Descargar informe Excel",
             data=report,
