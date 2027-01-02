@@ -52,7 +52,7 @@ También puedes iniciar la aplicación haciendo doble clic en `INICIAR_BANXI.bat
 
 ## Archivos admitidos
 
-La aplicación admite CSV y XLSX de hasta 15 MB. El usuario selecciona las columnas de fecha, descripción y monto. Se reconocen CSV con coma o punto y coma, UTF-8 con BOM y codificación Latin-1. También se pueden saltar filas vacías o de portada institucional cuando se detecta una fila de encabezados con fecha, descripción y monto.
+La aplicación admite CSV y XLSX de hasta 15 MiB. Los archivos más grandes se rechazan; dividir movimientos para llamadas a Gemini no amplía el límite de carga ni procesa archivos grandes por lotes. El usuario selecciona las columnas de fecha, descripción y monto. Se reconocen CSV con coma o punto y coma, UTF-8 con BOM y codificación Latin-1. También se pueden saltar filas vacías o de portada institucional cuando se detecta una fila de encabezados con fecha, descripción y monto.
 
 Los montos pueden usar los formatos COP comunes, como `$ 1.250.000,50` y `-$45.000`, además del formato internacional `1,250,000.00`. Se admiten fechas `DD/MM/YYYY` y `YYYY-MM-DD`; una fila con fecha inválida o monto no reconocido se reporta para revisión. Las filas con monto vacío se omiten.
 
@@ -63,6 +63,20 @@ Antes de categorizar, la interfaz explica que las descripciones y los montos se 
 ## Revisión y exportación
 
 El panel muestra ingresos, gastos, balance y cantidad de movimientos; permite filtrar por descripción, tipo y categoría, editar categorías y revisar alertas de signos que podrían ser inconsistentes. El informe Excel conserva montos con dos decimales, fechas sin hora, textos protegidos contra fórmulas y una hoja `Resumen` con fórmulas que Excel recalcula al editar movimientos.
+
+El selector de alcance habilita estos módulos reales:
+
+- **Conciliación bancaria:** permite cargar un auxiliar adicional y comparar por fecha y monto, consumiendo cada movimiento una sola vez. No implementa tolerancias configurables ni conciliación difusa.
+- **Asientos contables (PUC):** agrega referencias PUC orientativas y una propuesta de líneas débito/crédito. Las cuentas son genéricas y requieren revisión humana; no es un libro contable.
+- **Revisión tributaria:** permite guardar tarifas y bases manuales para IVA, Retefuente y ReteICA y muestra su efecto propuesto. No infiere obligaciones ni calcula un motor tributario completo.
+
+La plantilla empresarial con preservación de fórmulas aún no está implementada y no aparece como modo seleccionable. Los modos activos agregan contexto al prompt de Gemini para limitar afirmaciones sobre conciliación, cuentas PUC e impuestos; Gemini sigue devolviendo categorías y no calcula conciliaciones, asientos ni tributos. El Excel conserva las cinco hojas de la fase 1: `Movimientos`, `Resumen`, `Asientos_Contables`, `Soporte_Tecnico` y `Resumen_Valores`.
+
+## Diagnóstico incremental contable y tributario
+
+`banxi/config.py` contiene referencias PUC globales por categoría y `banxi/journal.py` usa contrapartidas genéricas para construir propuestas balanceadas. `app.py` guarda las tarifas configuradas en el estado de la sesión; todavía no hay perfiles persistentes por empresa ni parametrización de cuentas bancarias.
+
+Para evolucionar este flujo sin reemplazarlo de una vez, conviene añadir primero un catálogo PUC por empresa (código, nombre, tipo, vigencia y categoría sugerida), conservando estas referencias como valores por defecto. Después se pueden guardar perfiles tributarios versionados por empresa con responsabilidades, tarifas, bases, vigencia y fuente de revisión. Cada asiento y cálculo debería registrar la versión aplicada y seguir marcado como propuesta pendiente de aprobación humana. Las tarifas actuales siguen siendo manuales.
 
 ## Cambiar el modelo Gemini
 

@@ -2,7 +2,6 @@
 
 from banxi.paquete1 import (
     render_bottom_export_bar,
-    clean_export_filename,
     render_step01_mode_selector,
     render_upload_ux_gate,
 )
@@ -355,11 +354,12 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-_section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 15 MB")
+_section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 15 MiB")
 archivo = st.file_uploader("Selecciona un archivo", type=["csv", "xlsx"], label_visibility="collapsed", key="banxi_upload")
 _selected_modes = render_step01_mode_selector()
-_selected_sheet, _batch_consent, _can_continue = render_upload_ux_gate(archivo)
-st.session_state["banxi_audit_meta"] = {"modes": _selected_modes, "sheet": _selected_sheet, "batch_required": _batch_consent.required, "batch_accepted": _batch_consent.accepted, "size_mb": _batch_consent.size_mb, "batches": _batch_consent.estimated_batches, "clean_name": clean_export_filename(getattr(archivo, "name", None))}
+_selected_sheet, _upload_limit, _can_continue = render_upload_ux_gate(archivo)
+if not _selected_modes:
+    st.stop()
 if archivo is not None and not _can_continue:
     st.stop()
 if archivo is None:
@@ -373,7 +373,7 @@ try:
         st.session_state.pop("datos_banxi", None)
         st.session_state.pop("banxi_tax_configs", None)
         st.session_state["datos_banxi_fingerprint"] = fingerprint
-    df = read_transaction_file(BytesIO(file_bytes), archivo.name)
+    df = read_transaction_file(BytesIO(file_bytes), archivo.name, sheet_name=_selected_sheet)
     omitted_rows = int(df.attrs.get("rows_omitted", 0))
     if omitted_rows:
         st.caption(f"Se omitieron {omitted_rows} filas de metadatos, resumen/totales, vacías o con fecha/monto inválido.")
@@ -405,7 +405,8 @@ preview = datos.head(10).copy()
 preview["fecha"] = preview["fecha"].map(format_date)
 preview["monto"] = preview["monto"].map(format_cop)
 st.dataframe(preview, use_container_width=True, hide_index=True)
-_render_reconciliation(datos)
+if "Conciliación bancaria" in _selected_modes:
+    _render_reconciliation(datos)
 
 duplicates = find_possible_duplicates(datos)
 if duplicates:
@@ -450,7 +451,11 @@ if st.button(
         with st.spinner("Analizando movimientos..."):
             progress = st.progress(0.0)
             st.session_state["datos_banxi"] = categorize(
-                datos, api_key, progress_callback=progress.progress, mask_sensitive=mask_sensitive
+                datos,
+                api_key,
+                progress_callback=progress.progress,
+                mask_sensitive=mask_sensitive,
+                selected_modes=_selected_modes,
             )
         st.success("Categorización terminada. Revisa los resultados.")
     except BanxiError as exc:
@@ -461,7 +466,7 @@ if st.button(
 if "datos_banxi" in st.session_state:
     editados = st.session_state["datos_banxi"].copy()
     st.markdown("### Movimientos y métricas")
-    include_puc = st.toggle("Incluir columna PUC referencial (Colombia)", value=False)
+    include_puc = "Asientos contables (PUC)" in _selected_modes
     if include_puc:
         st.caption(PUC_REFERENTIAL_NOTE + ".")
         editados["Cuenta PUC referencial"] = editados["categoria"].map(PUC_REFERENTIAL).fillna("Sin referencia")
@@ -587,7 +592,7 @@ if "datos_banxi" in st.session_state:
 
     _section_heading("04", "Exportar informe", "Descarga el detalle y el resumen financiero")
     try:
-        tax_configs = _render_tax_configuration(editados)
+        tax_configs = _render_tax_configuration(editados) if "Revisión tributaria" in _selected_modes else {}
         client_name = st.text_input("Nombre del cliente o negocio (opcional)")
         include_timestamp = st.checkbox("Incluir hora en el nombre (útil para pruebas)", value=False)
         export_filename = build_export_filename(

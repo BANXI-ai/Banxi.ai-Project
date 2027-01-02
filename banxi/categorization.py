@@ -93,6 +93,7 @@ def categorize_transactions(
     batch_size: int = BATCH_SIZE,
     progress_callback: Callable[[float], None] | None = None,
     mask_sensitive: bool = True,
+    selected_modes: tuple[str, ...] | list[str] | None = None,
 ) -> list[str]:
     """Categorize transactions in batches; an injected client supports offline tests."""
     validate_transactions(transactions)
@@ -137,13 +138,22 @@ def categorize_transactions(
             raise _provider_error(exc) from exc
 
     results = ["Otros gastos"] * len(transactions)
+    mode_guidance = {
+        "Conciliación bancaria": "La conciliación se ejecuta en un módulo separado; clasifica el movimiento sin afirmar que fue conciliado.",
+        "Asientos contables (PUC)": "La categoría servirá de referencia para una propuesta contable; no inventes códigos ni cuentas PUC.",
+        "Revisión tributaria": "No infieras obligaciones, tarifas ni valores de impuestos a partir de la descripción.",
+    }
+    active_guidance = [mode_guidance[mode] for mode in (selected_modes or []) if mode in mode_guidance]
+    prompt = PROMPT
+    if active_guidance:
+        prompt += "\nAlcance seleccionado:\n- " + "\n- ".join(active_guidance)
     try:
         for start in range(0, len(transactions), batch_size):
             batch_payload = prepared_payload[start:start + batch_size]
             batch_count = len(batch_payload)
             response = client.models.generate_content(
                 model=MODEL,
-                contents=PROMPT + "\nMovimientos:\n" + json.dumps(batch_payload, ensure_ascii=False),
+                contents=prompt + "\nMovimientos:\n" + json.dumps(batch_payload, ensure_ascii=False),
                 config={"response_mime_type": "application/json"},
             )
             items = _parse_response_json(response.text)

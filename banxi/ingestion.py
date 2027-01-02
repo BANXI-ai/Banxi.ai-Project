@@ -126,7 +126,7 @@ def _valid_transaction_rows(frame: pd.DataFrame) -> pd.Series:
     return frame[date_column].map(valid_date) & frame[amount_column].map(valid_amount)
 
 
-def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYTES) -> pd.DataFrame:
+def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYTES, *, sheet_name: str | None = None) -> pd.DataFrame:
     """Read a CSV or XLSX upload, locate its transaction header and count omitted rows."""
     extension = Path(filename).suffix.lower()
     if extension not in SUPPORTED_EXTENSIONS:
@@ -154,7 +154,7 @@ def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYT
                 raise FileProcessingError("El archivo contiene nombres de columna duplicados. Renómbralos y vuelve a subirlo.")
             frame = pd.read_csv(StringIO(decoded), sep=delimiter, skiprows=header_row, engine="python", on_bad_lines="error", dtype=str, skip_blank_lines=False)
         else:
-            raw = pd.read_excel(BytesIO(content), engine="openpyxl", header=None)
+            raw = pd.read_excel(BytesIO(content), engine="openpyxl", header=None, sheet_name=sheet_name or 0)
             header_row = next((int(index) for index, row in raw.head(HEADER_SCAN_ROWS).iterrows() if _looks_like_transaction_header(row.tolist())), None)
             if header_row is None:
                 raise FileProcessingError("No se encontró una fila de encabezados de movimientos en las primeras 20 filas.")
