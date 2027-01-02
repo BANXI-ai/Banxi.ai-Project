@@ -5,6 +5,7 @@ import hmac
 from html import escape
 
 from banxi.paquete1 import (
+    MODES,
     render_bottom_export_bar,
     render_step01_mode_selector,
     render_upload_ux_gate,
@@ -616,6 +617,9 @@ st.markdown(
       div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stSidebar"] [data-testid="stImage"] img {width:60px!important;height:60px!important;border-radius:50%;object-fit:cover;}
       .banxi-profile-avatar-fallback {display:inline-flex;width:60px;height:60px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.9rem;font-weight:600;}
+      [data-testid="stSidebar"] > div:first-child {display:flex;flex-direction:column;min-height:100vh;}
+      [data-testid="stSidebar"] > div:first-child > div {min-height:100vh;display:flex;flex-direction:column;}
+      [data-testid="stSidebar"] .st-key-banxi_sidebar_account {margin-top:auto!important;padding-top:1rem;padding-bottom:.65rem;border-top:1px solid #263244;}
       div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
@@ -650,7 +654,8 @@ if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_lice
         st.error(f"Demasiados intentos. Espera {lock_remaining} segundos para volver a intentar.")
     elif st.session_state.get("banxi_access_error"):
         st.error("El código de membresía no es válido.")
-    _render_renewal_form()
+    with st.sidebar:
+        _render_renewal_form()
     st.stop()
 
 active_plan = None
@@ -659,55 +664,80 @@ if st.session_state.get("banxi_license_plan_id"):
         active_plan = get_plan(st.session_state["banxi_license_plan_id"])
     except ValueError:
         active_plan = None
+active_plan_confirmed = bool(active_plan and st.session_state.get("banxi_license_access_state") == "active")
 with st.sidebar:
-    _render_renewal_form()
-    current_profile = dict(st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"])
-    current_profile["empresa"] = current_profile.get("empresa") or st.session_state.get("banxi_active_puc_company", "Empresa por definir")
-    profile_summary = build_user_profile(
-        st.session_state.get("banxi_user_name", ""),
-        current_profile,
-        session_active=True,
-        has_avatar=bool(st.session_state.get("banxi_profile_avatar")),
-        plan=active_plan,
-        license_status=st.session_state.get("banxi_license_access_state", "active"),
-        expires_at=st.session_state.get("banxi_license_expires_at"),
-    )
-    st.markdown("### Tu perfil BANXI")
-    avatar_bytes = st.session_state.get("banxi_profile_avatar")
-    if avatar_bytes:
-        st.image(avatar_bytes, width=60)
-    else:
-        st.markdown(
-            f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
-            unsafe_allow_html=True,
+    if not active_plan_confirmed:
+        _render_renewal_form()
+    with st.container(key="banxi_sidebar_spacer"):
+        st.markdown('<div class="banxi-sidebar-spacer"></div>', unsafe_allow_html=True)
+    with st.container(key="banxi_sidebar_account"):
+        account_profile, account_settings = st.columns([5, 1], gap="small", vertical_alignment="center")
+        avatar_bytes = st.session_state.get("banxi_profile_avatar")
+        profile_summary = build_user_profile(
+            st.session_state.get("banxi_user_name", ""),
+            st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"],
+            session_active=True,
+            has_avatar=bool(avatar_bytes),
+            plan=active_plan,
+            license_status=st.session_state.get("banxi_license_access_state", "active"),
+            expires_at=st.session_state.get("banxi_license_expires_at"),
         )
-    st.markdown(f"**{escape(str(profile_summary['name']))}**")
-    st.caption(str(profile_summary["session"]))
-    st.caption(f"{profile_summary['company']} · {profile_summary['regime']}")
-    st.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
-    st.caption(f"Vence: {profile_summary['expires_at']}")
-    with st.expander("Editar perfil", expanded=False):
-        with st.form("banxi_profile_edit_form", clear_on_submit=False):
-            edited_name = st.text_input(
-                "Tu nombre",
-                value=str(st.session_state.get("banxi_user_name", "")),
-                key="banxi_profile_name_edit",
-                placeholder="Tu nombre",
+        if avatar_bytes:
+            account_profile.image(avatar_bytes, width=52)
+        else:
+            account_profile.markdown(
+                f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
+                unsafe_allow_html=True,
             )
-            edited_avatar = st.file_uploader(
-                "Foto de perfil (PNG, JPG o WEBP)",
-                type=["png", "jpg", "jpeg", "webp"],
-                key="banxi_profile_avatar_edit_upload",
-            )
-            save_profile = st.form_submit_button("Guardar cambios")
-        if save_profile:
-            st.session_state["banxi_user_name"] = edited_name.strip()
-            if edited_avatar is not None:
-                st.session_state["banxi_profile_avatar"] = edited_avatar.getvalue()
-            st.rerun()
-    if st.button("Cerrar sesión", key="banxi_logout"):
-        close_session(st.session_state)
-        st.rerun()
+        account_profile.markdown(f"**{escape(str(profile_summary['name']))}**")
+        account_profile.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
+        account_profile.caption(f"Vence: {profile_summary['expires_at']}")
+        with account_settings.popover("⚙️", help="Ajustes de cuenta", width="content"):
+            st.markdown("**Ajustes de cuenta**")
+            with st.expander("Editar perfil", expanded=False):
+                with st.form("banxi_profile_edit_form", clear_on_submit=False):
+                    edited_name = st.text_input(
+                        "Tu nombre",
+                        value=str(st.session_state.get("banxi_user_name", "")),
+                        key="banxi_profile_name_edit",
+                        placeholder="Tu nombre",
+                    )
+                    edited_avatar = st.file_uploader(
+                        "Foto de perfil (PNG, JPG o WEBP)",
+                        type=["png", "jpg", "jpeg", "webp"],
+                        key="banxi_profile_avatar_edit_upload",
+                    )
+                    save_profile = st.form_submit_button("Guardar cambios")
+                if save_profile:
+                    st.session_state["banxi_user_name"] = edited_name.strip()
+                    if edited_avatar is not None:
+                        st.session_state["banxi_profile_avatar"] = edited_avatar.getvalue()
+                    st.rerun()
+            if active_plan_confirmed:
+                _render_renewal_form()
+            with st.expander("Preferencias", expanded=False):
+                with st.form("banxi_sidebar_preferences_form", clear_on_submit=False):
+                    selected_modes = st.multiselect(
+                        "Módulos activos",
+                        options=list(MODES),
+                        default=[mode for mode in st.session_state.get("selected_modes", []) if mode in MODES],
+                        key="banxi_sidebar_modes_widget",
+                    )
+                    save_preferences = st.form_submit_button("Guardar preferencias")
+                if save_preferences:
+                    st.session_state["selected_modes"] = selected_modes
+                    st.session_state["paquete1_modes_widget"] = selected_modes
+                    st.rerun()
+            if st.button("Cerrar sesión", key="banxi_logout"):
+                close_session(st.session_state)
+                st.rerun()
+        with st.popover("Privacidad · Términos · Soporte", width="stretch"):
+            st.markdown("**Privacidad**")
+            st.write("BANXI procesa extractos en memoria para el análisis contable. El archivo original no se conserva en disco ni se comparte. Si aceptas usar Gemini, solo se envían a Google las descripciones y montos pendientes de clasificación.")
+            st.markdown("**Términos de uso**")
+            st.write("BANXI es un asistente de preconciliación y propuesta de asientos. Revisa cada resultado con una persona contadora antes de contabilizar o declarar; no sustituye el criterio profesional ni constituye asesoría tributaria definitiva.")
+            st.markdown("**Soporte**")
+            st.write("Para ayuda con tu cuenta o licencia, responde al correo de activación o contacta al administrador BANXI que te la asignó.")
 
 st.markdown(
     '<div class="banxi-steps">'
