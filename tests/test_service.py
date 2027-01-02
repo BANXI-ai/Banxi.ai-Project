@@ -82,6 +82,45 @@ def test_local_classification_rules_cover_frequent_colombian_movements_without_g
         assert rule
 
 
+def test_datafono_positive_is_sales_and_negative_remains_bank_commission_with_audit_trace():
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from banxi.export import build_excel_report
+
+    frame = pd.DataFrame({
+        "fecha": pd.to_datetime(["2026-01-01", "2026-01-02"]),
+        "descripcion": ["VENTA POS DATAFONO", "DATAFONO"],
+        "monto": [125000.0, -3500.0],
+    })
+
+    result = categorize(frame, None)
+
+    assert result["categoria"].tolist() == ["Ventas", "Comisiones bancarias"]
+    assert result.attrs["classification_audit"]["reglas_locales"] == {
+        "Venta POS / datáfono positiva": 1,
+        "Comisiones bancarias": 1,
+    }
+    workbook = load_workbook(BytesIO(build_excel_report(
+        result,
+        include_puc=True,
+        puc_catalog={"empresa": "Prueba", "cuentas": {
+            "Ventas": {"codigo": "4135", "nombre": "Ventas"},
+            "Comisiones bancarias": {"codigo": "530505", "nombre": "Gastos bancarios"},
+        }},
+        audit_context={"classification": result.attrs["classification_audit"]},
+    )), data_only=False)
+    support = workbook["Soporte_Tecnico"]
+    support_audit = {
+        support.cell(row=row, column=1).value: support.cell(row=row, column=2).value
+        for row in range(1, support.max_row + 1)
+    }
+    assert workbook["Movimientos"]["E2"].value.startswith("4135")
+    assert workbook["Movimientos"]["E3"].value.startswith("530505")
+    assert "Venta POS / datáfono positiva: 1" in support_audit["Reglas locales de clasificación"]
+
+
 def test_all_local_matches_make_zero_gemini_calls():
     frame = pd.DataFrame({
         "fecha": pd.to_datetime(["2026-01-01", "2026-01-02"]),

@@ -55,8 +55,10 @@ def classification_cache_key(description: Any, selected_modes: tuple[str, ...] |
     return f"{mode_scope}::{normalized}" if mode_scope else normalized
 
 
-def classify_by_local_rule(description: Any) -> tuple[str | None, str | None]:
+def classify_by_local_rule(description: Any, amount: float | None = None) -> tuple[str | None, str | None]:
     normalized = normalize_description_for_cache(description)
+    if amount is not None and float(amount) > 0 and re.search(r"\bdatafono\b", normalized):
+        return "Ventas", "Venta POS / datáfono positiva"
     for rule_name, pattern, category in _LOCAL_CLASSIFICATION_RULES:
         if pattern.search(normalized):
             return category, rule_name
@@ -91,7 +93,7 @@ def categorize(
 
     for position, (_, row) in enumerate(result.iterrows()):
         description = row["descripcion"]
-        category, rule_name = classify_by_local_rule(description)
+        category, rule_name = classify_by_local_rule(description, float(row["monto"]))
         if category is not None:
             categories[position] = category
             counts["Regla"] += 1
