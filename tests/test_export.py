@@ -48,9 +48,14 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
                 "reglas": "Coincidencia uno a uno por fecha y monto; tolerancia COP 0,01.",
                 "resultado": "Diferencia pendiente de explicar",
                 "conciliados": 3,
+                "exactos": 2,
+                "asistidos": 1,
                 "solo_en_banco": 1,
                 "solo_en_libros": 2,
                 "diferencia_cop": 125.5,
+                "modo_monto": "Porcentual (%)",
+                "tolerancia_monto": 1.0,
+                "tolerancia_dias": 2,
             },
         },
     )), data_only=False)
@@ -76,8 +81,13 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
     assert audit["Reglas de conciliación"].startswith("Coincidencia uno a uno")
     assert audit["Resultado de conciliación"] == "Diferencia pendiente de explicar"
     assert audit["Movimientos conciliados"] == 3
+    assert audit["Conciliaciones exactas"] == 2
+    assert audit["Conciliaciones asistidas · requieren revisión"] == 1
     assert audit["Solo en banco"] == 1
     assert audit["Solo en libros"] == 2
+    assert audit["Modo de tolerancia de monto"] == "Porcentual (%)"
+    assert audit["Tolerancia de monto aplicada"] == 1.0
+    assert audit["Tolerancia de fecha aplicada (días)"] == 2
     assert audit["Diferencia banco menos libros COP"] == 125.5
 
 

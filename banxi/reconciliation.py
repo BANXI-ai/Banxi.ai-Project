@@ -35,14 +35,21 @@ def reconcile_transactions(
     ledger_transactions: pd.DataFrame,
     *,
     amount_tolerance: float = 0.01,
+    amount_tolerance_mode: str = "absolute",
+    date_tolerance_days: int = 0,
 ) -> dict[str, object]:
-    """Match by same calendar date and amount within tolerance, consuming each row once."""
+    """Match rows one to one, preferring exact matches over tolerance-assisted matches."""
     try:
         tolerance = float(amount_tolerance)
     except (TypeError, ValueError) as exc:
         raise ValidationError("La tolerancia de conciliación debe ser numérica.") from exc
     if not math.isfinite(tolerance) or tolerance < 0:
         raise ValidationError("La tolerancia de conciliación debe ser finita y no negativa.")
+    mode = str(amount_tolerance_mode).strip().casefold()
+    if mode not in {"absolute", "percent"}:
+        raise ValidationError("El tipo de tolerancia debe ser absoluto o porcentual.")
+    if isinstance(date_tolerance_days, bool) or not isinstance(date_tolerance_days, int) or date_tolerance_days < 0:
+        raise ValidationError("La tolerancia de días debe ser un entero no negativo.")
 
     bank_rows = _normalized_rows(bank_transactions, "El extracto bancario")
     ledger_rows = _normalized_rows(ledger_transactions, "El auxiliar contable")
@@ -50,12 +57,21 @@ def reconcile_transactions(
     matched_rows = []
     bank_only = []
 
+    exact_count = 0
+    assisted_count = 0
     for bank in bank_rows:
-        candidates = [
-            ledger_position for ledger_position in unmatched_ledger
-            if ledger_rows[ledger_position]["fecha"] == bank["fecha"]
-            and abs(ledger_rows[ledger_position]["monto"] - bank["monto"]) <= tolerance
-        ]
+        candidates = []
+        for ledger_position in unmatched_ledger:
+            ledger = ledger_rows[ledger_position]
+            day_difference = abs((ledger["fecha"] - bank["fecha"]).days)
+            amount_difference = abs(ledger["monto"] - bank["monto"])
+            if mode == "absolute":
+                allowed_difference = tolerance
+            else:
+                allowed_difference = max(abs(bank["monto"]), abs(ledger["monto"])) * tolerance / 100.0
+            if day_difference <= date_tolerance_days and amount_difference <= allowed_difference:
+                is_exact = day_difference == 0 and round(amount_difference, 2) == 0
+                candidates.append((ledger_position, is_exact, amount_difference, day_difference))
         if not candidates:
             bank_only.append({
                 "Fecha": bank["fecha"].date(),
@@ -64,12 +80,19 @@ def reconcile_transactions(
                 "Fila_Banco": bank["index"],
             })
             continue
-        ledger_position = min(
+        ledger_position, is_exact, amount_difference, day_difference = min(
             candidates,
-            key=lambda position: (abs(ledger_rows[position]["monto"] - bank["monto"]), position),
+            key=lambda candidate: (
+                not candidate[1], candidate[2], candidate[3], candidate[0]
+            ),
         )
         unmatched_ledger.remove(ledger_position)
         ledger = ledger_rows[ledger_position]
+        method = "Exacta" if is_exact else "Asistida por tolerancia"
+        if is_exact:
+            exact_count += 1
+        else:
+            assisted_count += 1
         matched_rows.append({
             "Fecha": bank["fecha"].date(),
             "Descripción_Banco": bank["descripcion"],
@@ -77,6 +100,9 @@ def reconcile_transactions(
             "Descripción_Libros": ledger["descripcion"],
             "Monto_Libros_COP": ledger["monto"],
             "Diferencia_COP": round(bank["monto"] - ledger["monto"], 2),
+            "Diferencia_días": day_difference,
+            "Método": method,
+            "Estado": "Conciliado exacto" if is_exact else "Asistido · requiere revisión",
             "Fila_Banco": bank["index"],
             "Fila_Libros": ledger["index"],
         })
@@ -95,6 +121,10 @@ def reconcile_transactions(
     difference = round(bank_net - ledger_net, 2)
     bank_only_net = round(sum(row["Monto_COP"] for row in bank_only), 2)
     books_only_net = round(sum(row["Monto_COP"] for row in books_only), 2)
+    bridge_tolerance = (
+        tolerance if mode == "absolute"
+        else max(abs(bank_net), abs(ledger_net)) * tolerance / 100.0
+    )
     bridge = {
         "Movimiento_neto_banco_COP": bank_net,
         "Movimiento_neto_libros_COP": ledger_net,
@@ -102,11 +132,21 @@ def reconcile_transactions(
         "Pendiente_solo_banco_COP": bank_only_net,
         "Pendiente_solo_libros_COP": books_only_net,
         "Diferencia_explicada_por_no_conciliados_COP": round(bank_only_net - books_only_net, 2),
-        "Cuadra": abs(difference) <= tolerance,
+        "Cuadra": abs(difference) <= bridge_tolerance,
     }
     return {
         "conciliados": pd.DataFrame(matched_rows),
         "solo_en_banco": pd.DataFrame(bank_only),
         "solo_en_libros": pd.DataFrame(books_only),
         "puente_saldos": bridge,
+        "resumen": {
+            "conciliados": len(matched_rows),
+            "exactos": exact_count,
+            "asistidos": assisted_count,
+            "solo_en_banco": len(bank_only),
+            "solo_en_libros": len(books_only),
+            "amount_tolerance": tolerance,
+            "amount_tolerance_mode": mode,
+            "date_tolerance_days": date_tolerance_days,
+        },
     }

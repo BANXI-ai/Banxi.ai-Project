@@ -339,7 +339,7 @@ def _render_gemini_categorization(datos: pd.DataFrame, selected_modes: list[str]
 
 def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
     with st.expander("Conciliar contra auxiliar contable (opcional)", expanded=False):
-        st.caption("El auxiliar se procesa en memoria. BANXI compara fecha y monto con tolerancia de un centavo.")
+        st.caption("El auxiliar se procesa en memoria. Las coincidencias por tolerancia quedan marcadas para revisión humana.")
         ledger_file = st.file_uploader(
             "Auxiliar contable CSV o Excel",
             type=["csv", "xlsx"],
@@ -359,24 +359,62 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
             ledger_description = columns[1].selectbox("Descripción del auxiliar", date_options, index=description_default, key="banxi_ledger_description_column")
             ledger_amount = columns[2].selectbox("Monto del auxiliar", date_options, index=amount_default, key="banxi_ledger_amount_column")
             ledger_transactions = prepare_transactions(raw_ledger, ledger_date, ledger_description, ledger_amount)
-            result = reconcile_transactions(bank_transactions, ledger_transactions)
+            tolerance_controls = st.columns(3)
+            date_tolerance_days = int(tolerance_controls[0].number_input(
+                "Tolerancia de fecha (días)", min_value=0, max_value=365, value=0, step=1,
+                key="banxi_reconciliation_days_tolerance",
+            ))
+            tolerance_label = tolerance_controls[1].selectbox(
+                "Tolerancia de monto", ["Absoluta (COP)", "Porcentual (%)"],
+                key="banxi_reconciliation_amount_mode",
+            )
+            amount_tolerance_mode = "percent" if tolerance_label == "Porcentual (%)" else "absolute"
+            amount_tolerance = float(tolerance_controls[2].number_input(
+                "Porcentaje permitido (%)" if amount_tolerance_mode == "percent" else "Diferencia permitida (COP)",
+                min_value=0.0, value=1.0 if amount_tolerance_mode == "percent" else 0.01,
+                step=0.1 if amount_tolerance_mode == "percent" else 0.01,
+                key="banxi_reconciliation_amount_tolerance",
+            ))
+            result = reconcile_transactions(
+                bank_transactions,
+                ledger_transactions,
+                amount_tolerance=amount_tolerance,
+                amount_tolerance_mode=amount_tolerance_mode,
+                date_tolerance_days=date_tolerance_days,
+            )
         except BanxiError as exc:
             st.error(str(exc))
             return
 
         bridge = result["puente_saldos"]
+        reconciliation_summary = result["resumen"]
+        tolerance_description = (
+            f"{amount_tolerance:g}%" if amount_tolerance_mode == "percent"
+            else f"COP {amount_tolerance:,.2f}"
+        )
         st.session_state["banxi_reconciliation_audit"] = {
-            "reglas": "Coincidencia uno a uno por fecha calendario y monto con tolerancia de COP 0,01.",
+            "reglas": (
+                "Emparejamiento uno a uno; primero coincidencia exacta, luego fecha dentro de "
+                f"{date_tolerance_days} día(s) y diferencia de monto hasta {tolerance_description}. "
+                "Todo emparejamiento asistido requiere revisión humana."
+            ),
             "resultado": "Cuadra" if bridge["Cuadra"] else "Diferencia pendiente de explicar",
-            "conciliados": len(result["conciliados"]),
+            "conciliados": reconciliation_summary["conciliados"],
+            "exactos": reconciliation_summary["exactos"],
+            "asistidos": reconciliation_summary["asistidos"],
             "solo_en_banco": len(result["solo_en_banco"]),
             "solo_en_libros": len(result["solo_en_libros"]),
             "diferencia_cop": bridge["Diferencia_banco_menos_libros_COP"],
+            "modo_monto": "Porcentual (%)" if amount_tolerance_mode == "percent" else "Absoluta (COP)",
+            "tolerancia_monto": amount_tolerance,
+            "tolerancia_dias": date_tolerance_days,
         }
-        metrics = st.columns(3)
-        metrics[0].metric("Conciliados", f"{len(result['conciliados']):,}")
-        metrics[1].metric("Solo en banco", f"{len(result['solo_en_banco']):,}")
-        metrics[2].metric("Solo en libros", f"{len(result['solo_en_libros']):,}")
+        metrics = st.columns(5)
+        metrics[0].metric("Conciliados", f"{reconciliation_summary['conciliados']:,}")
+        metrics[1].metric("Exactos", f"{reconciliation_summary['exactos']:,}")
+        metrics[2].metric("Asistidos · revisar", f"{reconciliation_summary['asistidos']:,}")
+        metrics[3].metric("Solo en banco", f"{len(result['solo_en_banco']):,}")
+        metrics[4].metric("Solo en libros", f"{len(result['solo_en_libros']):,}")
         bridge_view = pd.DataFrame({
             "Concepto": [
                 "Movimiento neto del banco",
@@ -396,6 +434,7 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
             ],
         })
         st.markdown("**Puente de saldos del periodo**")
+        st.caption(f"Método: exacto primero; luego tolerancia de {date_tolerance_days} día(s) y {tolerance_description}.")
         st.dataframe(bridge_view, **stretch_width_kwargs(st.dataframe), hide_index=True)
         st.caption("Neto conciliado dentro de tolerancia." if bridge["Cuadra"] else "El neto del banco y los libros presenta diferencia.")
         for key, title in (("conciliados", "Conciliados"), ("solo_en_banco", "Solo en banco"), ("solo_en_libros", "Solo en libros")):
