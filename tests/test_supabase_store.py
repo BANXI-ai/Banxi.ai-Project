@@ -149,3 +149,21 @@ def test_http_errors_log_postgrest_status_and_body_without_service_key(caplog):
     assert "HTTP 400" in caplog.text
     assert "23502" in caplog.text
     assert "service-key" not in caplog.text
+
+
+def test_user_profile_lookup_and_upsert_use_license_id_conflict_key():
+    requester = FakeRequester([
+        [{"license_id": "license-1", "display_name": "Ana", "avatar_data": "encoded"}],
+        [{"license_id": "license-1", "display_name": "Ana Pérez"}],
+    ])
+    store = SupabaseStore("https://example.supabase.co", "service-secret", requester=requester)
+
+    profile = store.get_user_profile("license-1")
+    updated = store.upsert_user_profile({"license_id": "license-1", "display_name": "Ana Pérez"})
+
+    assert profile["display_name"] == "Ana"
+    method, url, options = requester.calls[1]
+    assert method == "POST" and url.endswith("/user_profiles")
+    assert options["params"] == {"on_conflict": "license_id"}
+    assert options["headers"]["Prefer"] == "resolution=merge-duplicates,return=representation"
+    assert updated["display_name"] == "Ana Pérez"

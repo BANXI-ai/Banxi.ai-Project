@@ -24,9 +24,13 @@ SESSION_DATA_KEYS = (
     "banxi_ledger_upload",
     "banxi_tax_configs",
     "banxi_profile_avatar",
+    "banxi_profile_avatar_mime_type",
     "banxi_profile_avatar_upload",
     "banxi_profile_avatar_edit_upload",
     "banxi_user_name",
+    "banxi_profile_owner_id",
+    "banxi_profile_save_notice",
+    "banxi_license_email",
     "banxi_profile_name_edit",
     "banxi_large_file_signature",
     "banxi_large_file_batch_accepted",
@@ -114,6 +118,9 @@ def is_authenticated(
     session["banxi_license_plan_id"] = current_license.get("plan_id")
     session["banxi_license_expires_at"] = current_license.get("expires_at")
     session["banxi_license_access_state"] = "active"
+    session["banxi_license_email"] = current_license.get("email", current_license.get("customer_email", ""))
+    if current_license.get("user_name") and not session.get("banxi_user_name"):
+        session["banxi_user_name"] = current_license["user_name"]
     return True
 
 
@@ -185,6 +192,9 @@ def authenticate_session(
         session["banxi_license_plan_id"] = license_record.get("plan_id")
         session["banxi_license_expires_at"] = license_record.get("expires_at")
         session["banxi_license_access_state"] = "active"
+        session["banxi_license_email"] = license_record.get("email", license_record.get("customer_email", ""))
+        if license_record.get("user_name"):
+            session["banxi_user_name"] = license_record["user_name"]
         session.pop(ACCESS_FAILURES_KEY, None)
         return True
     failures = int(session.get(ACCESS_FAILURES_KEY, 0)) + 1

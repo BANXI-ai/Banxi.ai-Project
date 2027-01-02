@@ -51,7 +51,7 @@ from banxi.tax_profiles import (
     load_tax_profile_json,
     serialize_tax_profile,
 )
-from banxi.user_profile import build_user_profile
+from banxi.user_profile import build_user_profile, load_persisted_profile, save_user_profile
 from banxi.plans import PURCHASABLE_PLANS, format_cop as format_plan_cop, get_plan
 from banxi.mailer import send_license_email
 from banxi.errors import BanxiError
@@ -708,6 +708,22 @@ if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_lice
         _render_renewal_form()
     st.stop()
 
+profile_license_id = st.session_state.get("banxi_license_id")
+if profile_license_id and st.session_state.get("banxi_profile_owner_id") != str(profile_license_id):
+    persisted_profile = load_persisted_profile(
+        BILLING_STORE,
+        str(profile_license_id),
+        {
+            "name": st.session_state.get("banxi_user_name", ""),
+            "avatar_bytes": st.session_state.get("banxi_profile_avatar"),
+            "avatar_mime_type": st.session_state.get("banxi_profile_avatar_mime_type"),
+        },
+    )
+    st.session_state["banxi_user_name"] = persisted_profile.get("name", "")
+    st.session_state["banxi_profile_avatar"] = persisted_profile.get("avatar_bytes")
+    st.session_state["banxi_profile_avatar_mime_type"] = persisted_profile.get("avatar_mime_type")
+    st.session_state["banxi_profile_owner_id"] = str(profile_license_id)
+
 active_plan = None
 if st.session_state.get("banxi_license_plan_id"):
     try:
@@ -746,6 +762,9 @@ with st.sidebar:
         with footer_settings.popover("⚙️", help="Ajustes de cuenta", width="content"):
             st.markdown("**Ajustes de cuenta**")
             with st.expander("Editar perfil", expanded=False):
+                profile_notice = st.session_state.pop("banxi_profile_save_notice", None)
+                if profile_notice:
+                    (st.success if profile_notice[0] == "success" else st.warning)(profile_notice[1])
                 with st.form("banxi_profile_edit_form", clear_on_submit=False):
                     edited_name = st.text_input(
                         "Tu nombre",
@@ -760,10 +779,34 @@ with st.sidebar:
                     )
                     save_profile = st.form_submit_button("Guardar cambios")
                 if save_profile:
-                    st.session_state["banxi_user_name"] = edited_name.strip()
-                    if edited_avatar is not None:
-                        st.session_state["banxi_profile_avatar"] = edited_avatar.getvalue()
-                    st.rerun()
+                    try:
+                        saved_profile = save_user_profile(
+                            BILLING_STORE,
+                            st.session_state.get("banxi_license_id"),
+                            edited_name,
+                            avatar_bytes=edited_avatar.getvalue() if edited_avatar is not None else None,
+                            avatar_mime_type=getattr(edited_avatar, "type", None) if edited_avatar is not None else None,
+                            fallback={
+                                "name": st.session_state.get("banxi_user_name", ""),
+                                "avatar_bytes": st.session_state.get("banxi_profile_avatar"),
+                                "avatar_mime_type": st.session_state.get("banxi_profile_avatar_mime_type"),
+                            },
+                            email=st.session_state.get("banxi_license_email", ""),
+                        )
+                        st.session_state["banxi_user_name"] = saved_profile["name"]
+                        st.session_state["banxi_profile_avatar"] = saved_profile["avatar_bytes"]
+                        st.session_state["banxi_profile_avatar_mime_type"] = saved_profile["avatar_mime_type"]
+                        if st.session_state.get("banxi_license_id") and saved_profile["persisted"]:
+                            st.session_state["banxi_profile_owner_id"] = str(st.session_state["banxi_license_id"])
+                            st.session_state["banxi_profile_save_notice"] = ("success", "Perfil guardado en tu cuenta BANXI.")
+                        elif st.session_state.get("banxi_license_id"):
+                            st.session_state["banxi_profile_save_notice"] = ("warning", "Se guardó en esta sesión, pero no se pudo confirmar la persistencia en Supabase.")
+                        else:
+                            st.session_state["banxi_profile_save_notice"] = ("warning", "Perfil guardado en esta sesión; el acceso actual no tiene una licencia asociada para persistirlo.")
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        st.rerun()
             if active_plan_confirmed:
                 _render_renewal_form()
             with st.expander("Preferencias", expanded=False):

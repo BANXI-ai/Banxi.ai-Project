@@ -29,6 +29,15 @@ create table if not exists public.licenses (
     created_at timestamptz not null default now()
 );
 
+create table if not exists public.user_profiles (
+    license_id uuid primary key references public.licenses(id) on delete cascade,
+    email text not null default '',
+    display_name text not null default '',
+    avatar_data text,
+    avatar_mime_type text check (avatar_mime_type is null or avatar_mime_type in ('image/png', 'image/jpeg', 'image/webp')),
+    updated_at timestamptz not null default now()
+);
+
 -- Additive migration for deployments that applied the earlier docs schema,
 -- which used customer_email and a text status field for licenses.
 alter table public.payment_requests add column if not exists email text;
@@ -82,6 +91,7 @@ create index if not exists licenses_expires_at_idx
 
 alter table public.payment_requests enable row level security;
 alter table public.licenses enable row level security;
+alter table public.user_profiles enable row level security;
 
 -- No client policies are defined: access stays server-side through the service
 -- role. Add narrowly scoped policies only if a separate admin client is built.

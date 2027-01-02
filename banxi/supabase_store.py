@@ -48,7 +48,7 @@ class SupabaseStore(SupabaseBillingStore):
         self.timeout = timeout
         self.requester = requester or requests
 
-    def _request(self, method: str, table: str, *, params: dict[str, str] | None = None, payload: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    def _request(self, method: str, table: str, *, params: dict[str, str] | None = None, payload: dict[str, Any] | None = None, prefer: str = "return=representation") -> list[dict[str, Any]]:
         response = None
         try:
             response = self.requester.request(
@@ -61,7 +61,7 @@ class SupabaseStore(SupabaseBillingStore):
                     "apikey": self.service_role_key,
                     "Authorization": f"Bearer {self.service_role_key}",
                     "Content-Type": "application/json",
-                    "Prefer": "return=representation",
+                    "Prefer": prefer,
                 },
             )
             response.raise_for_status()
@@ -174,6 +174,24 @@ class SupabaseStore(SupabaseBillingStore):
         except (TypeError, ValueError, AttributeError):
             return self.get_license_by_code(identifier)
         return self.get_license(identifier)
+
+    def get_user_profile(self, license_id: str) -> dict[str, Any] | None:
+        rows = self._request(
+            "GET",
+            "user_profiles",
+            params={"license_id": f"eq.{license_id}", "select": "*", "limit": "1"},
+        )
+        return rows[0] if rows else None
+
+    def upsert_user_profile(self, profile: dict[str, Any]) -> dict[str, Any] | None:
+        rows = self._request(
+            "POST",
+            "user_profiles",
+            params={"on_conflict": "license_id"},
+            payload=profile,
+            prefer="resolution=merge-duplicates,return=representation",
+        )
+        return rows[0] if rows else None
 
 
 def get_store(*, env: Any = None, secrets: Any = None):
