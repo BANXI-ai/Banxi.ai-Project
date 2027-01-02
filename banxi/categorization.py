@@ -1,6 +1,7 @@
 """Gemini categorization with response validation and safe errors."""
 
 import json
+import math
 import re
 from collections.abc import Callable
 
@@ -9,6 +10,7 @@ import pandas as pd
 from .config import (
     BATCH_SIZE,
     CATEGORIES,
+    GEMINI_TIMEOUT_SECONDS,
     MAX_CATEGORIZATION_PAYLOAD_BYTES,
     MAX_CATEGORIZATION_ROWS,
     MODEL,
@@ -58,7 +60,7 @@ def _provider_error(exc: Exception) -> CategorizationError:
             kind="invalid_key",
             status_code=status,
         )
-    if any(term in exception_name for term in ("connect", "timeout", "network")):
+    if status in (408, 504) or any(term in exception_name for term in ("connect", "timeout", "network")):
         return CategorizationError(
             "No se pudo conectar con Gemini. Comprueba la conexión e inténtalo de nuevo.",
             kind="connection",
@@ -94,6 +96,8 @@ def categorize_transactions(
     progress_callback: Callable[[float], None] | None = None,
     mask_sensitive: bool = True,
     selected_modes: tuple[str, ...] | list[str] | None = None,
+    timeout_seconds: float = GEMINI_TIMEOUT_SECONDS,
+    batch_result_callback: Callable[[int, list[str]], None] | None = None,
 ) -> list[str]:
     """Categorize transactions in batches; an injected client supports offline tests."""
     validate_transactions(transactions)
@@ -128,12 +132,18 @@ def categorize_transactions(
         )
     if batch_size < 1:
         raise CategorizationError("El tamaño del lote debe ser mayor que cero.")
+    if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+        raise CategorizationError("El tiempo máximo de Gemini debe ser mayor que cero.")
 
     if client is None:
         try:
             from google import genai
+            from google.genai import types
 
-            client = genai.Client(api_key=api_key)
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+            )
         except Exception as exc:
             raise _provider_error(exc) from exc
 
@@ -151,6 +161,7 @@ def categorize_transactions(
         for start in range(0, len(transactions), batch_size):
             batch_payload = prepared_payload[start:start + batch_size]
             batch_count = len(batch_payload)
+            batch_results = ["Otros gastos"] * batch_count
             response = client.models.generate_content(
                 model=MODEL,
                 contents=prompt + "\nMovimientos:\n" + json.dumps(batch_payload, ensure_ascii=False),
@@ -168,7 +179,14 @@ def categorize_transactions(
                     raise CategorizationError("Gemini devolvió identificadores de movimiento inconsistentes.", kind="invalid_response")
                 seen.add(position)
                 category = item.get("categoria")
-                results[position] = category if category in CATEGORIES else "Otros gastos"
+                if category not in CATEGORIES:
+                    raise CategorizationError("Gemini devolvió una categoría no permitida; esa fila pasará a respaldo.", kind="invalid_response")
+                results[position] = category
+                batch_results[position - start] = results[position]
+            if len(seen) != batch_count:
+                raise CategorizationError("Gemini omitió movimientos del lote; esas filas pasarán a respaldo.", kind="invalid_response")
+            if batch_result_callback:
+                batch_result_callback(start, batch_results)
             if progress_callback:
                 progress_callback(min((start + batch_count) / len(transactions), 1.0))
     except CategorizationError:

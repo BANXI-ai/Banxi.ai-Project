@@ -13,6 +13,7 @@ from openpyxl.utils import get_column_letter
 from .config import CATEGORIES, NON_OPERATIONAL_CATEGORIES, PUC_REFERENTIAL, PUC_REFERENTIAL_NOTE
 from .errors import ExportError
 from .journal import build_journal_entries, build_technical_audit, build_technical_support
+from .puc import puc_code, puc_reference
 
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 BRAND_INDIGO = "5B5CE2"
@@ -108,8 +109,9 @@ def _add_journal_worksheets(
     transactions: pd.DataFrame,
     tax_configs: dict | None,
     audit_context: dict | None = None,
+    puc_catalog: dict | None = None,
 ) -> None:
-    entries = build_journal_entries(transactions, tax_configs)
+    entries = build_journal_entries(transactions, tax_configs, puc_catalog)
     journal = workbook.create_sheet("Asientos_Contables")
     support = workbook.create_sheet("Soporte_Tecnico")
     current_row = 1
@@ -213,6 +215,7 @@ def build_excel_report(
     include_puc: bool = False,
     tax_configs: dict | None = None,
     audit_context: dict | None = None,
+    puc_catalog: dict | None = None,
 ) -> bytes:
     """Build Movimientos and formula-driven Resumen workbook sheets."""
     try:
@@ -249,7 +252,7 @@ def build_excel_report(
             movements.cell(row=row_number, column=3, value=amount_value).number_format = MONEY_FORMAT
             movements.cell(row=row_number, column=4, value=_safe_excel_text(values.get("categoria"))).alignment = Alignment(vertical="top")
             if include_puc:
-                puc_value = PUC_REFERENTIAL.get(str(values.get("categoria")), "Sin referencia")
+                puc_value = puc_reference(str(values.get("categoria")), puc_catalog)
                 movements.cell(row=row_number, column=5, value=puc_value).alignment = Alignment(vertical="top", wrap_text=True)
 
         last_movement_row = max(2, len(transactions) + 1)
@@ -326,7 +329,7 @@ def build_excel_report(
             note.alignment = Alignment(wrap_text=True, vertical="top")
             summary_sheet.row_dimensions[note_row].height = 30
 
-        _add_journal_worksheets(workbook, transactions, tax_configs, audit_context)
+        _add_journal_worksheets(workbook, transactions, tax_configs, audit_context, puc_catalog)
 
         summary_sheet.freeze_panes = "A2"
         _auto_width(movements, minimum=12, maximum=60, margin=3)
@@ -344,7 +347,7 @@ def build_excel_report(
         workbook.calculation.calcMode = "auto"
 
         buffer = BytesIO()
-        poblar_resumen_referencia_banxi(workbook, transactions)
+        poblar_resumen_referencia_banxi(workbook, transactions, puc_catalog)
         workbook.save(buffer)
         return buffer.getvalue()
     except ExportError:
@@ -369,7 +372,13 @@ PUC_BANXI_REF = {
     "Aporte de capital / Socio": ("3115", "Capital social"),
 }
 
-def poblar_resumen_referencia_banxi(wb, df_mov):
+def puc_summary_amount(category: str, bank_amount: float) -> float:
+    """Represent contra-revenue returns as a positive debit balance in the PUC view."""
+    amount = float(bank_amount)
+    return -amount if category == "Devoluciones / Anulaciones" else amount
+
+
+def poblar_resumen_referencia_banxi(wb, df_mov, puc_catalog: dict | None = None):
     """Agrega una hoja Resumen_Valores con totales calculados para visores sin recálculo."""
     if df_mov is None or df_mov.empty:
         return
@@ -384,7 +393,7 @@ def poblar_resumen_referencia_banxi(wb, df_mov):
     grp = df_mov.groupby("Categoría", as_index=False)["Monto"].sum()
     for _, row in grp.iterrows():
         cat = str(row["Categoría"])
-        total = float(row["Monto"])
-        puc = PUC_BANXI_REF.get(cat, ("", ""))[0]
+        total = puc_summary_amount(cat, float(row["Monto"]))
+        puc = puc_code(cat, puc_catalog) or PUC_BANXI_REF.get(cat, ("", ""))[0]
         pct = (total / ingresos) if ingresos else 0.0
         ws.append([cat, puc, total, pct])

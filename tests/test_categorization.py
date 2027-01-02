@@ -33,7 +33,7 @@ def transactions(count=3):
 def test_categorizes_in_batches_and_reports_progress():
     client = FakeClient([
         json.dumps([{"id": 0, "categoria": "Ventas"}, {"id": 1, "categoria": "Nómina / Honorarios"}]),
-        json.dumps([{"id": 2, "categoria": "Desconocida"}]),
+        json.dumps([{"id": 2, "categoria": "Otros gastos"}]),
     ])
     progress = []
     result = categorize_transactions(transactions(), "test-key", client=client, batch_size=2, progress_callback=progress.append)
@@ -57,6 +57,18 @@ def test_rejects_inconsistent_ids():
     response = json.dumps([{"id": 10, "categoria": "Ventas"}])
     with pytest.raises(CategorizationError, match="identificadores"):
         categorize_transactions(transactions(1), "test-key", client=FakeClient([response]))
+
+
+def test_rejects_incomplete_batch_response():
+    with pytest.raises(CategorizationError, match="omitió movimientos") as error:
+        categorize_transactions(transactions(2), "test-key", client=FakeClient([json.dumps([{"id": 0, "categoria": "Ventas"}])]))
+    assert error.value.kind == "invalid_response"
+
+
+def test_rejects_unknown_categories_for_service_fallback():
+    with pytest.raises(CategorizationError, match="categoría no permitida") as error:
+        categorize_transactions(transactions(1), "test-key", client=FakeClient([json.dumps([{"id": 0, "categoria": "Cuenta PUC"}])]))
+    assert error.value.kind == "invalid_response"
 
 
 def test_provider_exception_has_safe_message():

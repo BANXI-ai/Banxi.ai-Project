@@ -70,6 +70,10 @@ En el Paso 01 puedes descargar un CSV de ejemplo o activar el modo demo. El demo
 
 `Soporte_Tecnico` mantiene sus columnas base y agrega un bloque con modos, reglas tributarias manuales, balance de partida doble, tamaño del archivo, advertencias de calidad y el aviso de revisión humana obligatoria. Archivos mayores a 10 MiB reciben una nota de revisión adicional; el tope de carga continúa en 15 MiB.
 
+El modo PUC ofrece presets de ejemplo y carga/descarga de catálogos JSON por empresa. Los códigos configurados alimentan la referencia de movimientos, las propuestas y `Resumen_Valores`; valida cada cuenta con el plan de cuentas real. Los perfiles tributarios también se pueden importar/exportar como JSON, e incluyen municipio y régimen. Sus reglas son prellenados manuales pendientes de confirmación, nunca cálculos tributarios definitivos. Pauta digital, suscripciones SaaS/streaming y comidas pueden disparar alertas de revisión contable y posible no deducibilidad; estas alertas no son conclusiones fiscales.
+
+La clasificación tiene cuatro capas: reglas locales para servicios, comisiones, arriendo, nómina, transporte, impuestos y gastos digitales/comidas; caché de descripciones normalizadas y separada por alcance; lotes configurables a Gemini para descripciones únicas pendientes; y `Otros gastos` como respaldo si no se consiente el envío, falta clave o Gemini falla. El lote se configura con `BANXI_GEMINI_BATCH_SIZE` (predeterminado 40) y el timeout con `BANXI_GEMINI_TIMEOUT_SECONDS` (predeterminado 20). El resumen de sesión y `Soporte_Tecnico` registran cuántas filas resolvió cada capa.
+
 El selector de alcance habilita estos módulos reales:
 
 - **Conciliación bancaria:** permite cargar un auxiliar adicional y comparar por fecha y monto, consumiendo cada movimiento una sola vez. No implementa tolerancias configurables ni conciliación difusa.

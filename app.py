@@ -1,5 +1,7 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
+from copy import deepcopy
+
 from banxi.paquete1 import (
     render_bottom_export_bar,
     render_step01_mode_selector,
@@ -23,7 +25,6 @@ from banxi.access import (
     mark_session_request,
     session_cooldown_remaining,
 )
-from banxi.categorization import categorize_transactions
 from banxi.demo import (
     DEMO_CSV,
     DEMO_FILENAME,
@@ -34,19 +35,25 @@ from banxi.demo import (
 from banxi.config import (
     CATEGORIES,
     GEMINI_COOLDOWN_SECONDS,
-    MAX_CATEGORIZATION_ROWS,
     NON_OPERATIONAL_CATEGORIES,
-    PUC_REFERENTIAL,
     PUC_REFERENTIAL_NOTE,
     RECOMMENDED_UPLOAD_BYTES,
     get_api_key,
+)
+from banxi.puc import PUC_PRESETS, load_puc_catalog_json, puc_reference, serialize_puc_catalog
+from banxi.streamlit_compat import stretch_width_kwargs
+from banxi.tax_profiles import (
+    TAX_PROFILE_PRESETS,
+    copy_tax_profile,
+    load_tax_profile_json,
+    serialize_tax_profile,
 )
 from banxi.errors import BanxiError
 from banxi.export import build_excel_report, build_export_filename
 from banxi.ingestion import read_transaction_file
 from banxi.journal import TAX_MODES, TAX_TYPES, build_journal_entries
 from banxi.reconciliation import reconcile_transactions
-from banxi.service import categorize, find_possible_duplicates, find_transaction_anomalies, format_cop, format_date, prepare_transactions, summarize_financial_flows
+from banxi.service import categorize, find_possible_duplicates, find_special_review_flags, find_transaction_anomalies, format_cop, format_date, prepare_transactions, summarize_financial_flows
 
 
 def obtener_api_key():
@@ -60,7 +67,7 @@ def obtener_api_key():
 def categorizar(movs, key):
     """Compatibility wrapper retained for the original categorization entry point."""
     progress = st.progress(0.0)
-    return categorize_transactions(movs, key, progress_callback=progress.progress)
+    return categorize(movs, key, progress_callback=progress.progress)["categoria"].tolist()
 
 
 def _kpi(label: str, value: str, tone: str = "neutral") -> None:
@@ -114,11 +121,9 @@ def _render_gemini_categorization(datos: pd.DataFrame, selected_modes: list[str]
         value=True,
         key="banxi_privacy_mask",
     )
-    st.info(
-        "Antes de categorizar: las descripciones y los montos de este archivo se enviarán a Google Gemini para su clasificación."
-    )
+    st.info("Puedes resolver reglas y caché sin red. Gemini solo se consulta si aceptas enviar descripciones y montos pendientes.")
     acepta_envio_a_gemini = st.checkbox(
-        "Acepto enviar las descripciones y los montos del archivo a Google Gemini para clasificarlos.",
+        "Acepto enviar las descripciones y los montos no resueltos a Google Gemini.",
         key="banxi_gemini_consent",
     )
     gemini_cooldown_remaining = session_cooldown_remaining(
@@ -126,37 +131,51 @@ def _render_gemini_categorization(datos: pd.DataFrame, selected_modes: list[str]
         key=GEMINI_LAST_REQUEST_KEY,
         seconds=GEMINI_COOLDOWN_SECONDS,
     )
-    too_many_rows = len(datos) > MAX_CATEGORIZATION_ROWS
-    if too_many_rows:
-        st.warning(f"El piloto permite categorizar hasta {MAX_CATEGORIZATION_ROWS} movimientos por archivo.")
-    elif gemini_cooldown_remaining:
+    if acepta_envio_a_gemini and gemini_cooldown_remaining:
         st.caption(f"Espera {gemini_cooldown_remaining} segundos antes de iniciar otra categorización.")
 
-    if st.button(
-        "Categorizar con Gemini",
-        type="primary",
-        disabled=not acepta_envio_a_gemini or too_many_rows or gemini_cooldown_remaining > 0,
-    ):
-        api_key = obtener_api_key()
-        if not api_key:
-            st.error("Falta configurar GEMINI_API_KEY en los Secrets de Streamlit o en el entorno.")
-            st.stop()
+    def resolve(api_key: str, *, request_gemini: bool, allow_gemini: bool) -> None:
         try:
-            mark_session_request(st.session_state, key=GEMINI_LAST_REQUEST_KEY)
             with st.spinner("Analizando movimientos..."):
                 progress = st.progress(0.0)
-                st.session_state["datos_banxi"] = categorize(
+                categorized = categorize(
                     datos,
                     api_key,
                     progress_callback=progress.progress,
                     mask_sensitive=mask_sensitive,
                     selected_modes=selected_modes,
+                    cache=st.session_state.setdefault("banxi_classification_cache", {}),
+                    allow_gemini=allow_gemini,
                 )
+                st.session_state["datos_banxi"] = categorized
+            audit = categorized.attrs.get("classification_audit", {})
+            if request_gemini and api_key and (
+                audit.get("Gemini", 0)
+                or audit.get("motivo_fallback") not in (None, "key_missing", "not_requested")
+            ):
+                mark_session_request(st.session_state, key=GEMINI_LAST_REQUEST_KEY)
+            reason = audit.get("motivo_fallback")
+            if reason == "not_requested":
+                st.info("Gemini no se consultó; las filas sin regla o caché usan 'Otros gastos'. Puedes repetir la clasificación con consentimiento.")
+            elif reason == "key_missing":
+                st.info("No hay clave Gemini configurada; las filas sin regla o caché usan 'Otros gastos'.")
+            elif reason:
+                st.warning("Gemini no resolvió todas las filas; las restantes usan 'Otros gastos'. Puedes continuar y exportar.")
             st.success("Categorización terminada. Revisa los resultados.")
         except BanxiError as exc:
             st.error(str(exc))
         except Exception:
-            st.error("Ocurrió un error inesperado al analizar el archivo. Revisa el formato e inténtalo de nuevo.")
+            st.error("Ocurrió un error al aplicar las reglas de clasificación; revisa los datos antes de exportar.")
+
+    if st.button("Resolver con reglas locales y caché (sin Gemini)", key="banxi_classify_local"):
+        resolve("", request_gemini=False, allow_gemini=False)
+    if acepta_envio_a_gemini and st.button(
+        "Resolver con reglas, caché y Gemini",
+        type="primary",
+        disabled=gemini_cooldown_remaining > 0,
+        key="banxi_classify_gemini",
+    ):
+        resolve(obtener_api_key(), request_gemini=True, allow_gemini=True)
 
 
 def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
@@ -209,19 +228,83 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
             ],
         })
         st.markdown("**Puente de saldos del periodo**")
-        st.dataframe(bridge_view, use_container_width=True, hide_index=True)
+        st.dataframe(bridge_view, **stretch_width_kwargs(st.dataframe), hide_index=True)
         st.caption("Neto conciliado dentro de tolerancia." if bridge["Cuadra"] else "El neto del banco y los libros presenta diferencia.")
         for key, title in (("conciliados", "Conciliados"), ("solo_en_banco", "Solo en banco"), ("solo_en_libros", "Solo en libros")):
             table = result[key]
             if not table.empty:
                 with st.expander(f"{title} · {len(table)}"):
-                    st.dataframe(table, use_container_width=True, hide_index=True)
+                    st.dataframe(table, **stretch_width_kwargs(st.dataframe), hide_index=True)
 
 
-def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
+def _render_puc_catalog() -> dict:
+    with st.expander("Catálogo PUC por empresa", expanded=False):
+        preset_name = st.selectbox(
+            "Preset PUC de ejemplo",
+            list(PUC_PRESETS),
+            key="banxi_puc_preset",
+        )
+        catalog = copy.deepcopy(PUC_PRESETS[preset_name])
+        uploaded = st.file_uploader(
+            "Cargar catálogo PUC de empresa (JSON)",
+            type=["json"],
+            key="banxi_puc_catalog_upload",
+        )
+        if uploaded is not None:
+            try:
+                catalog = load_puc_catalog_json(uploaded.getvalue())
+                st.success(f"Catálogo cargado para {catalog['empresa']}.")
+            except (ValueError, UnicodeDecodeError) as exc:
+                st.error(str(exc))
+        st.caption("Los presets son ejemplos editables; valida códigos y nombres con el plan de cuentas de la empresa.")
+        st.download_button(
+            "Descargar catálogo PUC seleccionado",
+            data=serialize_puc_catalog(catalog),
+            file_name="BANXI_catalogo_PUC.json",
+            mime="application/json",
+            key="banxi_puc_catalog_download",
+        )
+    return catalog
+
+
+def _render_tax_configuration(transactions: pd.DataFrame, puc_catalog: dict | None = None) -> tuple[dict, dict]:
     tax_configs = st.session_state.setdefault("banxi_tax_configs", {})
     with st.expander("Impuestos manuales y vista previa contable", expanded=False):
-        st.caption("Configura IVA, Retefuente o ReteICA por categoría o movimiento. Las tarifas son manuales; 0 en base usa el monto del movimiento. Todo queda pendiente de revisión contable.")
+        st.caption("El perfil solo prellena datos manuales. No determina obligaciones ni tarifas legales; cada regla y cálculo queda pendiente de revisión contable/tributaria.")
+        preset_name = st.selectbox("Perfil tributario reutilizable", list(TAX_PROFILE_PRESETS), key="banxi_tax_profile_preset")
+        tax_profile = copy_tax_profile(TAX_PROFILE_PRESETS[preset_name])
+        uploaded_profile = st.file_uploader("Cargar perfil tributario JSON", type=["json"], key="banxi_tax_profile_upload")
+        if uploaded_profile is not None:
+            try:
+                tax_profile = load_tax_profile_json(uploaded_profile.getvalue())
+                st.success(f"Perfil cargado: {tax_profile['nombre']}.")
+            except (ValueError, UnicodeDecodeError) as exc:
+                st.error(str(exc))
+        profile_key = hashlib.sha256(serialize_tax_profile(tax_profile)).hexdigest()[:10]
+        municipality = st.text_input(
+            "Municipio del perfil",
+            value=tax_profile["municipio"],
+            key=f"banxi_tax_profile_municipality_{profile_key}",
+        )
+        regime = st.text_input(
+            "Régimen (confirmar con contador)",
+            value=tax_profile["regimen"],
+            key=f"banxi_tax_profile_regime_{profile_key}",
+        )
+        tax_profile["municipio"] = municipality.strip()
+        tax_profile["regimen"] = regime.strip()
+        st.download_button(
+            "Descargar perfil tributario actual",
+            data=serialize_tax_profile(tax_profile),
+            file_name="BANXI_perfil_tributario.json",
+            mime="application/json",
+            key=f"banxi_tax_profile_download_{profile_key}",
+        )
+        profile_metadata = {
+            "nombre": tax_profile["nombre"],
+            "municipio": municipality.strip(),
+            "regimen": regime.strip(),
+        }
         scope = st.selectbox("Aplicar regla a", ["Categoría completa", "Un movimiento"], key="banxi_tax_scope")
         if scope == "Categoría completa":
             target = st.selectbox("Categoría", CATEGORIES, key="banxi_tax_category_target")
@@ -238,10 +321,11 @@ def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
             default_base = abs(float(transactions.at[row_index, "monto"]))
 
         current_settings = tax_configs.get(scope_key, {})
-        key_suffix = hashlib.sha256(scope_key.encode("utf-8")).hexdigest()[:10]
+        key_suffix = hashlib.sha256(f"{scope_key}:{profile_key}".encode("utf-8")).hexdigest()[:10]
         configured_rules = {}
         for tax_name in TAX_TYPES:
-            current = current_settings.get(tax_name, {}) if isinstance(current_settings, dict) else {}
+            saved = current_settings.get(tax_name, {}) if isinstance(current_settings, dict) else {}
+            current = saved or tax_profile["impuestos"].get(tax_name, {})
             controls = st.columns([1.0, 1.0, 1.5, 1.0])
             active = controls[0].checkbox(
                 f"Activar {tax_name}",
@@ -288,14 +372,14 @@ def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
                 )
                 for key, value in tax_configs.items()
             }
-            st.dataframe(pd.DataFrame({"Reglas guardadas": list(saved_labels.values())}), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame({"Reglas guardadas": list(saved_labels.values())}), **stretch_width_kwargs(st.dataframe), hide_index=True)
             remove_key = st.selectbox("Regla para retirar", list(saved_labels), format_func=lambda key: saved_labels[key], key="banxi_tax_remove_target")
             if st.button("Retirar regla seleccionada", key="banxi_tax_remove_button"):
                 tax_configs.pop(remove_key, None)
                 st.session_state["banxi_tax_configs"] = tax_configs
                 st.rerun()
 
-        entries = build_journal_entries(transactions, tax_configs)
+        entries = build_journal_entries(transactions, tax_configs, puc_catalog)
         if entries:
             preview_lines = []
             for entry in entries[:5]:
@@ -303,8 +387,8 @@ def _render_tax_configuration(transactions: pd.DataFrame) -> dict:
                     preview_lines.append({"Asiento_ID": entry["asiento_id"], **line})
             if preview_lines:
                 st.markdown("**Vista previa de líneas contables**")
-                st.dataframe(pd.DataFrame(preview_lines), use_container_width=True, hide_index=True)
-    return tax_configs
+                st.dataframe(pd.DataFrame(preview_lines), **stretch_width_kwargs(st.dataframe), hide_index=True)
+    return tax_configs, profile_metadata
 
 
 st.set_page_config(page_title="BANXI | Finanzas claras", layout="wide")
@@ -461,7 +545,7 @@ col_monto = c3.selectbox(
     index=list(df.columns).index("Monto") if "Monto" in df.columns else min(2, len(df.columns) - 1),
 )
 
-analysis_signature = repr((fingerprint, col_fecha, col_desc, col_monto))
+analysis_signature = repr((fingerprint, col_fecha, col_desc, col_monto, tuple(sorted(_selected_modes))))
 if st.session_state.get("datos_banxi_signature") != analysis_signature:
     st.session_state.pop("datos_banxi", None)
     st.session_state["datos_banxi_signature"] = analysis_signature
@@ -478,13 +562,21 @@ if usar_demo and "datos_banxi" not in st.session_state:
 preview = datos.head(10).copy()
 preview["fecha"] = preview["fecha"].map(format_date)
 preview["monto"] = preview["monto"].map(format_cop)
-st.dataframe(preview, use_container_width=True, hide_index=True)
+st.dataframe(preview, **stretch_width_kwargs(st.dataframe), hide_index=True)
 if "Conciliación bancaria" in _selected_modes:
     _render_reconciliation(datos)
 
 duplicates = find_possible_duplicates(datos)
 if duplicates:
     st.warning(f"Hay {len(duplicates)} filas que podrían ser movimientos duplicados. Revísalas antes de categorizar; no se eliminaron.")
+special_review_flags = find_special_review_flags(datos)
+if special_review_flags:
+    st.warning(
+        f"{len(special_review_flags)} movimiento(s) requieren revisión contable; podrían no ser deducibles. "
+        "La alerta no determina su tratamiento tributario."
+    )
+    for flag in special_review_flags:
+        st.caption(f"Fila {flag['fila']}: {flag['descripcion']} · {flag['regla']} — {flag['aviso']}")
 
 if usar_demo:
     st.success("Categorías demo asignadas localmente. No se envían movimientos a Gemini ni se requiere API key.")
@@ -493,11 +585,25 @@ else:
 
 if "datos_banxi" in st.session_state:
     editados = st.session_state["datos_banxi"].copy()
+    classification_audit = editados.attrs.get("classification_audit", {})
+    if classification_audit:
+        st.caption(
+            "Clasificación por filas — "
+            f"Regla: {classification_audit.get('Regla', 0)} · "
+            f"Caché: {classification_audit.get('Caché', 0)} · "
+            f"Gemini: {classification_audit.get('Gemini', 0)} · "
+            f"Respaldo: {classification_audit.get('Fallback', 0)}"
+        )
+        if classification_audit.get("Fallback", 0):
+            st.warning("Gemini no resolvió algunas filas; se asignó 'Otros gastos'. Revisa esas filas antes de exportar.")
     st.markdown("### Movimientos y métricas")
     include_puc = "Asientos contables (PUC)" in _selected_modes
+    puc_catalog = _render_puc_catalog() if include_puc else None
     if include_puc:
         st.caption(PUC_REFERENTIAL_NOTE + ".")
-        editados["Cuenta PUC referencial"] = editados["categoria"].map(PUC_REFERENTIAL).fillna("Sin referencia")
+        editados["Cuenta PUC referencial"] = editados["categoria"].map(
+            lambda category: puc_reference(str(category), puc_catalog)
+        )
     filter_cols = st.columns([2, 1, 1])
     search = filter_cols[0].text_input("Buscar descripción", placeholder="Ej. arriendo, venta, energía")
     type_filter = filter_cols[1].selectbox("Tipo", ["Todos", "Ingresos", "Gastos"])
@@ -561,7 +667,7 @@ if "datos_banxi" in st.session_state:
         display = display[display_columns]
         edit_view = st.data_editor(
             display,
-            use_container_width=True,
+            **stretch_width_kwargs(st.data_editor),
             hide_index=True,
             column_config={
                 "Fila": st.column_config.NumberColumn("Fila", format="%d"),
@@ -578,7 +684,9 @@ if "datos_banxi" in st.session_state:
             if original_index in editados.index:
                 editados.at[original_index, "categoria"] = edited_row["categoria"]
         if include_puc:
-            editados["Cuenta PUC referencial"] = editados["categoria"].map(PUC_REFERENTIAL).fillna("Sin referencia")
+            editados["Cuenta PUC referencial"] = editados["categoria"].map(
+                lambda category: puc_reference(str(category), puc_catalog)
+            )
         st.session_state["datos_banxi"] = editados
 
     _section_heading("03", "Análisis financiero", "Resumen de ingresos y gastos operativos")
@@ -599,7 +707,7 @@ if "datos_banxi" in st.session_state:
         spend_labels = alt.Chart(spend_data).mark_text(align="left", baseline="middle", dx=6, color="#E2E8F0", fontWeight=500).encode(
             x="gasto:Q", y=alt.Y("categoria:N", sort="-x"), text=alt.Text("valor_cop:N")
         )
-        st.altair_chart((spend_bars + spend_labels).properties(height=max(190, len(spend_data) * 38), padding={"left": 4, "right": 112, "top": 8, "bottom": 8}).configure(background="transparent").configure_view(stroke=None), use_container_width=True)
+        st.altair_chart((spend_bars + spend_labels).properties(height=max(190, len(spend_data) * 38), padding={"left": 4, "right": 112, "top": 8, "bottom": 8}).configure(background="transparent").configure_view(stroke=None), **stretch_width_kwargs(st.altair_chart))
 
     st.markdown("#### Ingresos vs. gastos")
     comparison = pd.DataFrame({
@@ -617,11 +725,14 @@ if "datos_banxi" in st.session_state:
     compare_labels = alt.Chart(comparison).mark_text(align="left", baseline="middle", dx=6, color="#E2E8F0", fontWeight=500).encode(
         x="valor:Q", y=alt.Y("tipo:N", sort=["Ingresos", "Gastos"]), text=alt.Text("valor_cop:N")
     )
-    st.altair_chart((compare_bars + compare_labels).properties(height=150, padding={"left": 4, "right": 112, "top": 8, "bottom": 8}).configure(background="transparent").configure_view(stroke=None), use_container_width=True)
+    st.altair_chart((compare_bars + compare_labels).properties(height=150, padding={"left": 4, "right": 112, "top": 8, "bottom": 8}).configure(background="transparent").configure_view(stroke=None), **stretch_width_kwargs(st.altair_chart))
 
     _section_heading("04", "Exportar informe", "Descarga el detalle y el resumen financiero")
     try:
-        tax_configs = _render_tax_configuration(editados) if "Revisión tributaria" in _selected_modes else {}
+        if "Revisión tributaria" in _selected_modes:
+            tax_configs, tax_profile_metadata = _render_tax_configuration(editados, puc_catalog)
+        else:
+            tax_configs, tax_profile_metadata = {}, None
         client_name = st.text_input("Nombre del cliente o negocio (opcional)")
         include_timestamp = st.checkbox("Incluir hora en el nombre (útil para pruebas)", value=False)
         export_filename = build_export_filename(
@@ -639,17 +750,30 @@ if "datos_banxi" in st.session_state:
         export_anomalies = find_transaction_anomalies(editados)
         if export_anomalies:
             audit_warnings.append(f"Se detectaron {len(export_anomalies)} alertas de coherencia de signo.")
+        special_review_flags = find_special_review_flags(editados)
+        review_rule_counts = {}
+        for flag in special_review_flags:
+            review_rule_counts[flag["regla"]] = review_rule_counts.get(flag["regla"], 0) + 1
+        if special_review_flags:
+            audit_warnings.append(
+                f"{len(special_review_flags)} movimiento(s) con revisión contable y posible no deducibilidad; validar soportes."
+            )
         audit_context = {
             "selected_modes": _selected_modes,
             "is_demo": usar_demo,
             "file_size_mib": round(file_size_bytes / (1024 * 1024), 2),
             "warnings": audit_warnings,
+            "tax_profile": tax_profile_metadata,
+            "puc_company": puc_catalog.get("empresa") if puc_catalog else "Referencias BANXI",
+            "review_rule_counts": review_rule_counts,
+            "classification": editados.attrs.get("classification_audit", {}),
         }
         report = build_excel_report(
             editados,
             include_puc=include_puc,
             tax_configs=tax_configs,
             audit_context=audit_context,
+            puc_catalog=puc_catalog,
         )
         st.download_button(
             "Descargar informe Excel",

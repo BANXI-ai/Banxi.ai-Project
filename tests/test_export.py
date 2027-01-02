@@ -38,7 +38,12 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
     workbook = load_workbook(BytesIO(build_excel_report(
         transactions,
         tax_configs=tax_configs,
-        audit_context={"selected_modes": ["Revisión tributaria"], "warnings": ["1 fila omitida"]},
+        audit_context={
+            "selected_modes": ["Revisión tributaria"],
+            "warnings": ["1 fila omitida"],
+            "tax_profile": {"nombre": "Perfil revisado", "municipio": "Bogotá", "regimen": "Por confirmar"},
+            "puc_company": "Comercio demo",
+        },
     )), data_only=False)
     support = workbook["Soporte_Tecnico"]
     assert [support.cell(row=1, column=column).value for column in range(1, 12)] == [
@@ -53,6 +58,9 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
     assert audit["Resumen partida doble"] == "Cuadra"
     assert audit["Revisión humana"].startswith("OBLIGATORIA")
     assert "1 fila omitida" in audit["Advertencias de calidad"]
+    assert audit["Perfil tributario"] == "Perfil revisado"
+    assert audit["Municipio del perfil"] == "Bogotá"
+    assert audit["Catálogo PUC empresa"] == "Comercio demo"
 
 
 def test_keeps_decimal_precision_and_formats_movement_cells():
@@ -138,6 +146,27 @@ def test_puc_column_is_optional_and_includes_reference_note():
     assert with_puc["Movimientos"]["E1"].value == "Cuenta PUC referencial"
     assert with_puc["Movimientos"]["E2"].value == "Clase 5 — Gastos"
     assert PUC_REFERENTIAL_NOTE in with_puc["Resumen"][f"A{len(CATEGORIES) + 13}"].value
+
+
+def test_custom_company_puc_catalog_flows_to_movements_and_resumen_valores_without_sign_inversion():
+    from banxi.puc import load_puc_catalog_json
+
+    transactions = pd.DataFrame({
+        "fecha": [pd.Timestamp("2026-01-01")],
+        "descripcion": ["Devolución a cliente"],
+        "monto": [-45000.0],
+        "categoria": ["Devoluciones / Anulaciones"],
+    })
+    catalog = load_puc_catalog_json(
+        '{"empresa":"Comercio demo","cuentas":{"Devoluciones / Anulaciones":{"codigo":"4175","nombre":"Devoluciones en ventas"}}}'
+    )
+    workbook = load_workbook(BytesIO(build_excel_report(transactions, include_puc=True, puc_catalog=catalog)), data_only=False)
+    assert workbook.sheetnames == ["Movimientos", "Resumen", "Asientos_Contables", "Soporte_Tecnico", "Resumen_Valores"]
+    assert workbook["Movimientos"]["E2"].value == "4175 — Devoluciones en ventas"
+    assert workbook["Movimientos"]["C2"].value == -45000
+    assert workbook["Resumen_Valores"]["B2"].value == "4175"
+    assert workbook["Resumen_Valores"]["C2"].value == 45000
+    assert workbook["Resumen"][f"B{len(CATEGORIES) + 6}"].value.startswith("=SUM(")
 
 
 def test_operating_formulas_exclude_non_operating_categories_and_flow_formula_includes_all():

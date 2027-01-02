@@ -1,10 +1,30 @@
 """Application configuration and category definitions."""
 
+import math
 import os
 from collections.abc import Mapping
 
 MODEL = os.getenv("BANXI_GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
-BATCH_SIZE = 40
+
+
+def _positive_int_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, str(default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _positive_float_env(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+        return max(0.1, value) if math.isfinite(value) else default
+    except (TypeError, ValueError):
+        return default
+
+
+BATCH_SIZE = _positive_int_env("BANXI_GEMINI_BATCH_SIZE", 40)
+GEMINI_TIMEOUT_SECONDS = _positive_float_env("BANXI_GEMINI_TIMEOUT_SECONDS", 20.0)
+MAX_CLASSIFICATION_CACHE_ENTRIES = 2000
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 RECOMMENDED_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CATEGORIZATION_ROWS = 500

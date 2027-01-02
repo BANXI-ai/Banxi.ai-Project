@@ -57,4 +57,12 @@ def categorize_demo_transactions(transactions):
             category = "Otros gastos"
         categories.append(category)
     result["categoria"] = categories
+    result.attrs["classification_audit"] = {
+        "Regla": len(result),
+        "Caché": 0,
+        "Gemini": 0,
+        "Fallback": 0,
+        "lotes_gemini_completados": 0,
+        "motivo_fallback": None,
+    }
     return result

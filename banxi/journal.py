@@ -7,6 +7,7 @@ import pandas as pd
 
 from .config import PUC_REFERENTIAL
 from .errors import ValidationError
+from .puc import puc_reference
 
 TAX_TYPES = ("IVA", "Retefuente", "ReteICA")
 TAX_MODES = ("Incluido", "Adicional")
@@ -60,6 +61,7 @@ def _active_tax_settings(settings: dict[str, Any], amount: float) -> list[dict[s
 def build_journal_entries(
     transactions: pd.DataFrame,
     tax_configs: dict[str, dict[str, Any]] | None = None,
+    puc_catalog: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Create balanced, manually reviewable entries for normalized BANXI movements.
 
@@ -84,9 +86,11 @@ def build_journal_entries(
             configured = {}
 
         counterpart = f"Contrapartida — {category}"
-        puc_reference = PUC_REFERENTIAL.get(category)
-        if puc_reference:
-            counterpart += f" (PUC ref.: {puc_reference})"
+        account_reference = puc_reference(category, puc_catalog)
+        if account_reference != PUC_REFERENTIAL.get(category, "Sin referencia"):
+            counterpart += f" (PUC: {account_reference})"
+        elif account_reference != "Sin referencia":
+            counterpart += f" (PUC ref.: {account_reference})"
         bank_account = "Banco — validar cuenta contable"
         lines: list[dict[str, Any]] = []
         magnitude = abs(amount)
@@ -200,12 +204,28 @@ def build_technical_audit(
         for entry in entries for tax in entry["impuestos"]
     })
     warnings = [str(item) for item in context.get("warnings", []) if str(item).strip()]
+    profile = context.get("tax_profile") or {}
+    review_counts = context.get("review_rule_counts") or {}
+    review_summary = "; ".join(f"{name}: {count}" for name, count in sorted(review_counts.items()))
+    classification = context.get("classification") or {}
     return [
         ("AUDITORÍA BANXI", "Trazabilidad y revisión humana"),
         ("Modos seleccionados", ", ".join(context.get("selected_modes", [])) or "Ninguno"),
         ("Archivo demo", "Sí; datos ficticios en memoria" if context.get("is_demo") else "No"),
         ("Tamaño de archivo (MiB)", float(context.get("file_size_mib", 0.0))),
+        ("Catálogo PUC empresa", str(context.get("puc_company", "Referencias BANXI"))),
         ("Reglas tributarias aplicadas", "; ".join(applied_rules) or "Ninguna regla manual activa"),
+        ("Filas resueltas por regla", int(classification.get("Regla", 0))),
+        ("Filas resueltas por caché", int(classification.get("Caché", 0))),
+        ("Filas resueltas por Gemini", int(classification.get("Gemini", 0))),
+        ("Filas de respaldo", int(classification.get("Fallback", 0))),
+        ("Filas clasificadas", sum(int(classification.get(name, 0)) for name in ("Regla", "Caché", "Gemini", "Fallback"))),
+        ("Lotes Gemini completados", int(classification.get("lotes_gemini_completados", 0))),
+        ("Motivo de respaldo", str(classification.get("motivo_fallback") or "N/A")),
+        ("Perfil tributario", str(profile.get("nombre", "No seleccionado"))),
+        ("Municipio del perfil", str(profile.get("municipio", "Por definir"))),
+        ("Régimen del perfil", str(profile.get("regimen", "Por confirmar"))),
+        ("Revisión contable / posible no deducible", review_summary or "Sin alertas detectadas por estas reglas descriptivas."),
         ("Asientos propuestos", len(entries)),
         ("Asientos balanceados", balanced_count),
         ("Débitos propuestos COP", round(debit_total, 2)),
