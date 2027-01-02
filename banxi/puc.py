@@ -1,5 +1,6 @@
 """Company PUC catalog presets and JSON validation."""
 
+from copy import deepcopy
 import json
 import re
 from typing import Any
@@ -38,6 +39,15 @@ PUC_PRESETS = {
         "cuentas": _account_map({**_COMMON_ACCOUNTS, "Ventas": ("4145", "Servicios")}),
     },
 }
+
+
+def copy_puc_preset(preset_name: str | None = None) -> dict[str, Any]:
+    """Return an isolated PUC preset, falling back safely for an unknown name."""
+    fallback_name = next(iter(PUC_PRESETS), None)
+    selected_name = preset_name if preset_name in PUC_PRESETS else fallback_name
+    if selected_name is None:
+        return {"empresa": "Referencias BANXI", "cuentas": {}}
+    return deepcopy(PUC_PRESETS[selected_name])
 
 
 def validate_puc_catalog(raw: Any) -> dict[str, Any]:

@@ -1,6 +1,5 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
-from copy import deepcopy
 import hmac
 from html import escape
 
@@ -44,7 +43,7 @@ from banxi.config import (
     RECOMMENDED_UPLOAD_BYTES,
     get_api_key,
 )
-from banxi.puc import PUC_PRESETS, load_puc_catalog_json, puc_reference, serialize_puc_catalog
+from banxi.puc import PUC_PRESETS, copy_puc_preset, load_puc_catalog_json, puc_reference, serialize_puc_catalog
 from banxi.streamlit_compat import stretch_width_kwargs
 from banxi.tax_profiles import (
     TAX_PROFILE_PRESETS,
@@ -408,12 +407,17 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
 
 def _render_puc_catalog() -> dict:
     with st.expander("Catálogo PUC por empresa", expanded=False):
-        preset_name = st.selectbox(
-            "Preset PUC de ejemplo",
-            list(PUC_PRESETS),
-            key="banxi_puc_preset",
-        )
-        catalog = copy.deepcopy(PUC_PRESETS[preset_name])
+        preset_names = list(PUC_PRESETS)
+        if preset_names:
+            preset_name = st.selectbox(
+                "Preset PUC de ejemplo",
+                preset_names,
+                key="banxi_puc_preset",
+            )
+        else:
+            preset_name = None
+            st.caption("No hay presets PUC configurados; se usará el catálogo referencial BANXI.")
+        catalog = copy_puc_preset(preset_name)
         uploaded = st.file_uploader(
             "Cargar catálogo PUC de empresa (JSON)",
             type=["json"],

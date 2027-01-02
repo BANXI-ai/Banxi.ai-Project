@@ -1,6 +1,6 @@
 import pytest
 
-from banxi.puc import load_puc_catalog_json, puc_code, puc_reference, serialize_puc_catalog
+from banxi.puc import PUC_PRESETS, copy_puc_preset, load_puc_catalog_json, puc_code, puc_reference, serialize_puc_catalog
 from banxi.tax_profiles import (
     TAX_PROFILE_PRESETS,
     load_tax_profile_json,
@@ -17,6 +17,16 @@ def test_puc_catalog_json_round_trip_maps_company_accounts():
     assert puc_code("Arriendo", loaded) == "5120"
     assert puc_reference("Arriendo", loaded) == "5120 — Arrendamientos"
     assert puc_reference("Ventas", loaded).startswith("Clase 4")
+
+
+def test_puc_catalog_preset_selection_falls_back_and_returns_independent_copy():
+    preset_name = next(iter(PUC_PRESETS))
+    selected = copy_puc_preset(preset_name)
+    selected["cuentas"].clear()
+
+    assert copy_puc_preset(preset_name)["cuentas"]
+    assert copy_puc_preset("preset removido")["empresa"] == PUC_PRESETS[preset_name]["empresa"]
+    assert copy_puc_preset("")["cuentas"]
 
 
 def test_puc_catalog_rejects_unknown_categories_and_malformed_account_codes():
