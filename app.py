@@ -685,6 +685,37 @@ st.markdown(
       div[data-testid="stButton"] button:not([kind="primary"]) {background:rgba(17,24,39,.72);color:#E2E8F0;border-color:rgba(148,163,184,.15);}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
       @media (max-width: 800px) {.block-container{padding:1rem 1.1rem 3.5rem}.banxi-steps{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:1.7rem}.banxi-step:nth-child(2){border-right:0}.banxi-step:nth-child(-n+2){border-bottom:1px solid #1F2937}.banxi-nonop-grid{grid-template-columns:1fr}.banxi-nonop-total{grid-column:1}}
+
+      /* Final runtime overrides: keep BANXI glass surfaces above Streamlit's theme defaults. */
+      .stApp [data-testid="stSidebar"],
+      .stApp [data-testid="stSidebar"] [data-testid="stSidebarContent"] {background:linear-gradient(160deg,rgba(15,23,34,.97),rgba(9,13,20,.96))!important;backdrop-filter:blur(18px)!important;}
+      .stApp [data-testid="stSidebar"] .st-key-banxi_profile_panel,
+      .stApp [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {background:linear-gradient(145deg,rgba(22,31,43,.86),rgba(10,15,23,.94))!important;border-color:rgba(148,163,184,.2)!important;box-shadow:0 14px 32px rgba(0,0,0,.24)!important;backdrop-filter:blur(16px)!important;}
+      .stApp .banxi-steps {background:rgba(14,21,31,.78)!important;border:1px solid rgba(148,163,184,.17)!important;box-shadow:0 14px 34px rgba(0,0,0,.21)!important;backdrop-filter:blur(14px)!important;}
+      .stApp .banxi-steps .banxi-step {background:rgba(18,26,37,.48)!important;border-right-color:rgba(148,163,184,.12)!important;}
+      .stApp .banxi-steps .banxi-step:first-child {background:rgba(79,70,160,.11)!important;box-shadow:inset 0 2px 0 rgba(129,140,248,.55)!important;}
+      .stApp .banxi-steps .banxi-step:hover {background:rgba(34,211,238,.065)!important;border-right-color:rgba(103,232,249,.32)!important;}
+      .stApp .banxi-kpi,
+      .stApp .banxi-nonop {background:linear-gradient(145deg,rgba(20,29,41,.88),rgba(11,17,25,.9))!important;border:1px solid rgba(148,163,184,.18)!important;box-shadow:0 14px 32px rgba(0,0,0,.2)!important;backdrop-filter:blur(14px)!important;}
+      .stApp .banxi-kpi:hover {background:linear-gradient(145deg,rgba(23,36,48,.94),rgba(12,20,29,.94))!important;border-color:rgba(103,232,249,.34)!important;}
+      .stApp [data-testid="stExpander"],
+      .stApp [data-testid="stExpander"] details {background:rgba(14,21,31,.78)!important;border:1px solid rgba(148,163,184,.18)!important;border-radius:13px!important;box-shadow:0 12px 28px rgba(0,0,0,.2)!important;backdrop-filter:blur(14px)!important;}
+      .stApp [data-testid="stExpander"] summary {background:rgba(18,27,39,.6)!important;color:#E2E8F0!important;}
+      .stApp [data-testid="stExpander"]:hover,
+      .stApp [data-testid="stExpander"]:hover details {border-color:rgba(103,232,249,.27)!important;}
+      .stApp [data-testid="stPopoverBody"],
+      .stApp div[data-baseweb="popover"] > div {background:linear-gradient(145deg,rgba(21,30,43,.97),rgba(10,15,23,.98))!important;border:1px solid rgba(148,163,184,.22)!important;border-radius:15px!important;box-shadow:0 22px 54px rgba(0,0,0,.42)!important;backdrop-filter:blur(18px)!important;}
+      .stApp div[data-testid="stButton"] button[kind="primary"],
+      .stApp div[data-testid="stDownloadButton"] button,
+      .stApp div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:linear-gradient(135deg,rgba(79,70,160,.9),rgba(49,63,105,.92))!important;border:1px solid rgba(129,140,248,.38)!important;color:#F8FAFC!important;box-shadow:0 8px 22px rgba(49,46,129,.2)!important;}
+      .stApp div[data-testid="stButton"] button[kind="primary"]:hover,
+      .stApp div[data-testid="stDownloadButton"] button:hover,
+      .stApp div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:linear-gradient(135deg,rgba(79,70,160,.98),rgba(39,84,105,.96))!important;border-color:rgba(103,232,249,.5)!important;box-shadow:0 9px 24px rgba(34,211,238,.1)!important;}
+      .stApp div[data-testid="stButton"] button:focus-visible,
+      .stApp div[data-testid="stDownloadButton"] button:focus-visible,
+      .stApp div[data-testid="stFormSubmitButton"] button:focus-visible {outline:2px solid rgba(103,232,249,.7)!important;outline-offset:2px!important;}
+      .stApp div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
+      .stApp div[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within {border-color:rgba(103,232,249,.62)!important;box-shadow:0 0 0 2px rgba(34,211,238,.11)!important;}
     </style>
     """,
     unsafe_allow_html=True,
