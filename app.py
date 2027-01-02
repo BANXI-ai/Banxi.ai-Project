@@ -132,9 +132,9 @@ def _render_renewal_form() -> None:
             st.code(f"Número: {details['number']}\nTitular: {details['holder_name']}")
         else:
             st.caption("El plan Demo / Piloto no tiene costo. La activación requiere revisión manual de la solicitud.")
-        with st.form("banxi_payment_request_form", clear_on_submit=True):
-            email = st.text_input("Correo para recibir el código")
-            reference = st.text_input("Número de comprobante o referencia Nequi") if plan["price_cop"] else "Solicitud de piloto sin pago"
+        with st.form("banxi_payment_request_form", clear_on_submit=False):
+            email = st.text_input("Correo para recibir el código", key="banxi_payment_request_email")
+            reference = st.text_input("Número de comprobante o referencia Nequi", key="banxi_payment_request_reference") if plan["price_cop"] else "Solicitud de piloto sin pago"
             submitted = st.form_submit_button("Registrar pago para revisión manual", type="primary")
         if submitted:
             try:
@@ -579,6 +579,8 @@ st.markdown(
       div[data-testid="stAlert"] p {color:#CBD5E1;}
       div[data-testid="stButton"] button, div[data-testid="stDownloadButton"] button {border:1px solid #1F2937; border-radius:10px; font-weight:600; transition:background .15s ease,border-color .15s ease;}
       div[data-testid="stButton"] button[kind="primary"], div[data-testid="stDownloadButton"] button {background:#7C3AED; color:#FFFFFF; border-color:#7C3AED; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
+      div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:#5B21B6; color:#FFFFFF; border-color:#5B21B6; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
+      div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
