@@ -209,6 +209,8 @@ def _render_admin_panel() -> None:
                         st.caption(f"Vence: {license_record['expires_at']}")
                         if delivery.get("sent"):
                             st.caption(f"Código enviado a {delivery.get('recipient', 'correo registrado')}.")
+                        elif delivery.get("status_code"):
+                            st.warning(f"Brevo respondió HTTP {delivery['status_code']}; el código no se envió. Compártelo manualmente con el cliente.")
                         else:
                             st.warning("El correo no se envió; comparte este código de forma segura con el cliente.")
                 if reject_col.button("Rechazar", key=f"banxi_admin_reject_{request_id}"):

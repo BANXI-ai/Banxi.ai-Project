@@ -1,15 +1,17 @@
-"""Optional license delivery via Resend or SMTP, with a safe dry-run fallback."""
+"""Deliver BANXI license codes through Brevo HTTP v3 or safely dry-run."""
 
 from __future__ import annotations
 
+import html
+import logging
 import os
-import smtplib
 from datetime import datetime
-from email.message import EmailMessage
 from typing import Any
-from urllib.request import Request, urlopen
 
 from .billing import _get_setting
+
+logger = logging.getLogger(__name__)
+BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email"
 
 
 def _mask_email(email: str) -> str:
@@ -25,8 +27,9 @@ def send_license_email(
     env: dict[str, str] | None = None,
     secrets: Any = None,
     timeout: float = 8.0,
+    requester=None,
 ) -> dict[str, Any]:
-    """Send a license or report dry-run without logging the access code."""
+    """Send a license using Brevo; failures never invalidate activation."""
     environment = os.environ if env is None else env
     if secrets is None:
         try:
@@ -35,53 +38,78 @@ def send_license_email(
             secrets = st.secrets
         except Exception:
             secrets = {}
+
+    api_key = _get_setting("BREVO_API_KEY", environment, secrets)
+    sender_email = _get_setting("BANXI_EMAIL_FROM", environment, secrets)
+    sender_name = _get_setting("BANXI_EMAIL_FROM_NAME", environment, secrets)
     expiry = expires_at.isoformat() if isinstance(expires_at, datetime) else str(expires_at)
-    subject = "Tu código de acceso BANXI"
-    body = (
-        "Hola,\n\n"
-        f"Tu código de acceso BANXI es: {code}\n"
-        f"Vence el: {expiry}\n\n"
-        "Guarda este código y compártelo solo con las personas autorizadas."
-    )
-    resend_key = _get_setting("BANXI_RESEND_API_KEY", environment, secrets)
-    sender = _get_setting("BANXI_MAIL_FROM", environment, secrets) or "BANXI <onboarding@resend.dev>"
-    if resend_key:
-        import json
+    masked_recipient = _mask_email(email)
+    if not api_key or not sender_email or not sender_name:
+        return {
+            "sent": False,
+            "mode": "dry_run",
+            "recipient": masked_recipient,
+            "expires_at": expiry,
+            "message": "Brevo no está configurado; el código requiere entrega manual.",
+        }
 
-        request = Request(
-            "https://api.resend.com/emails",
-            data=json.dumps({"from": sender, "to": [email], "subject": subject, "text": body}).encode("utf-8"),
-            method="POST",
-            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+    try:
+        if requester is None:
+            import requests
+
+            requester = requests
+        safe_code = html.escape(str(code))
+        safe_expiry = html.escape(expiry)
+        payload = {
+            "sender": {"name": sender_name, "email": sender_email},
+            "to": [{"email": email}],
+            "subject": "Tu código de acceso BANXI",
+            "htmlContent": (
+                "<html><body><p>Hola,</p>"
+                f"<p>Tu código de acceso BANXI es: <strong>{safe_code}</strong></p>"
+                f"<p>Vence el: {safe_expiry}</p>"
+                "<p>Guarda este código y compártelo solo con personas autorizadas.</p>"
+                "</body></html>"
+            ),
+            "textContent": (
+                "Hola,\n\n"
+                f"Tu código de acceso BANXI es: {code}\n"
+                f"Vence el: {expiry}\n\n"
+                "Guarda este código y compártelo solo con personas autorizadas."
+            ),
+        }
+        response = requester.post(
+            BREVO_EMAIL_ENDPOINT,
+            headers={
+                "api-key": api_key,
+                "content-type": "application/json",
+                "accept": "application/json",
+            },
+            json=payload,
+            timeout=timeout,
         )
-        with urlopen(request, timeout=timeout) as response:
-            response.read()
-        return {"sent": True, "mode": "resend", "recipient": _mask_email(email), "expires_at": expiry}
+    except Exception as exc:
+        logger.error("Brevo email request failed without HTTP response (%s)", type(exc).__name__)
+        return {
+            "sent": False,
+            "mode": "error",
+            "recipient": masked_recipient,
+            "expires_at": expiry,
+            "message": "No se pudo conectar con Brevo; entrega el código manualmente.",
+        }
 
-    host = _get_setting("BANXI_SMTP_HOST", environment, secrets)
-    username = _get_setting("BANXI_SMTP_USERNAME", environment, secrets)
-    password = _get_setting("BANXI_SMTP_PASSWORD", environment, secrets)
-    if host and username and password:
-        port_text = _get_setting("BANXI_SMTP_PORT", environment, secrets) or "587"
-        try:
-            port = int(port_text)
-        except ValueError as exc:
-            raise ValueError("BANXI_SMTP_PORT debe ser un puerto numérico.") from exc
-        message = EmailMessage()
-        message["From"] = sender
-        message["To"] = email
-        message["Subject"] = subject
-        message.set_content(body)
-        with smtplib.SMTP(host, port, timeout=timeout) as client:
-            client.starttls()
-            client.login(username, password)
-            client.send_message(message)
-        return {"sent": True, "mode": "smtp", "recipient": _mask_email(email), "expires_at": expiry}
-
-    return {
-        "sent": False,
-        "mode": "dry_run",
-        "recipient": _mask_email(email),
-        "expires_at": expiry,
-        "message": "Mailer sin credenciales; el código no se envió ni se registró en logs.",
-    }
+    try:
+        status_code = int(getattr(response, "status_code", 0) or 0)
+    except (TypeError, ValueError):
+        status_code = 0
+    if not 200 <= status_code < 300:
+        logger.error("Brevo email request failed: status_code=%s", status_code)
+        return {
+            "sent": False,
+            "mode": "error",
+            "recipient": masked_recipient,
+            "expires_at": expiry,
+            "status_code": status_code,
+            "message": f"Brevo respondió HTTP {status_code}; entrega el código manualmente.",
+        }
+    return {"sent": True, "mode": "brevo", "recipient": masked_recipient, "expires_at": expiry}
