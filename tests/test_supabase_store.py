@@ -1,4 +1,6 @@
 from banxi.billing import MemoryBillingStore
+import pytest
+
 from banxi.supabase_store import SupabaseStore, get_store
 
 
@@ -21,7 +23,8 @@ class FakeRequester:
 
     def request(self, method, url, **kwargs):
         self.calls.append((method, url, kwargs))
-        return FakeResponse(self.responses.pop(0))
+        response = self.responses.pop(0)
+        return response if isinstance(response, FakeResponse) else FakeResponse(response)
 
 
 def test_store_reads_standard_supabase_names_from_env_or_secrets_and_falls_back():
@@ -39,6 +42,11 @@ def test_store_reads_standard_supabase_names_from_env_or_secrets_and_falls_back(
     assert isinstance(from_env, SupabaseStore)
     assert from_env.base_url == "https://env.supabase.co/rest/v1"
     assert isinstance(from_secrets, SupabaseStore)
+
+
+def test_store_strips_whitespace_and_trailing_slashes_from_supabase_url():
+    store = SupabaseStore("  https://example.supabase.co///  ", "service-key", requester=FakeRequester([]))
+    assert store.base_url == "https://example.supabase.co/rest/v1"
 
 
 def test_payment_request_insert_maps_billing_fields_and_uses_service_headers():
@@ -121,3 +129,23 @@ def test_license_insert_maps_active_flag_for_requested_schema():
     assert requester.calls[0][2]["json"]["active"] is True
     assert result["status"] == "active"
     assert result["customer_email"] == "ana@example.com"
+
+
+def test_http_errors_log_postgrest_status_and_body_without_service_key(caplog):
+    class ErrorResponse(FakeResponse):
+        status_code = 400
+        text = '{"code":"23502","message":"null value violates constraint; service-key"}'
+
+        def raise_for_status(self):
+            raise RuntimeError("HTTP error")
+
+    store = SupabaseStore("https://example.supabase.co", "service-key", requester=FakeRequester([ErrorResponse(None)]))
+
+    with pytest.raises(RuntimeError, match="HTTP 400") as error:
+        store.list_pending_payment_requests()
+
+    assert "23502" in str(error.value)
+    assert "service-key" not in str(error.value)
+    assert "HTTP 400" in caplog.text
+    assert "23502" in caplog.text
+    assert "service-key" not in caplog.text

@@ -8,11 +8,14 @@ the current billing flow.
 from __future__ import annotations
 
 import os
+import logging
 import threading
 import uuid
 from typing import Any
 
 from .billing import MemoryBillingStore, SupabaseBillingStore
+
+logger = logging.getLogger(__name__)
 
 
 def _setting(name: str, aliases: tuple[str, ...], env: Any, secrets: Any) -> str:
@@ -34,17 +37,19 @@ class SupabaseStore(SupabaseBillingStore):
     """REST adapter that maps Supabase rows to the billing service contract."""
 
     def __init__(self, url: str, service_role_key: str, *, requester=None, timeout: float = 8.0) -> None:
-        super().__init__(url, service_role_key, timeout=timeout)
+        normalized_url = str(url or "").strip().rstrip("/")
+        super().__init__(normalized_url, service_role_key, timeout=timeout)
         try:
             import requests
         except ImportError as exc:
             raise RuntimeError("El adaptador Supabase requiere el paquete requests.") from exc
-        self.base_url = url.rstrip("/") + "/rest/v1"
+        self.base_url = normalized_url + "/rest/v1"
         self.service_role_key = service_role_key
         self.timeout = timeout
         self.requester = requester or requests
 
     def _request(self, method: str, table: str, *, params: dict[str, str] | None = None, payload: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        response = None
         try:
             response = self.requester.request(
                 method,
@@ -62,7 +67,15 @@ class SupabaseStore(SupabaseBillingStore):
             response.raise_for_status()
             data = response.json() if response.content else []
         except Exception as exc:
-            raise RuntimeError("No se pudo completar la operación en Supabase.") from exc
+            status_code = getattr(response, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+            response_body = getattr(response, "text", "") or getattr(getattr(exc, "response", None), "text", "")
+            safe_body = str(response_body).replace(self.service_role_key, "[REDACTED]")[:2000] if self.service_role_key else str(response_body)[:2000]
+            if status_code is not None:
+                logger.error("Supabase %s %s HTTP %s PostgREST body=%s", method, table, status_code, safe_body or "<vacío>")
+                detail = safe_body.strip() or "PostgREST no devolvió detalles del error."
+                raise RuntimeError(f"Supabase rechazó {method} {table} con HTTP {status_code}: {detail}") from exc
+            logger.error("Supabase %s %s falló sin respuesta HTTP (%s)", method, table, type(exc).__name__)
+            raise RuntimeError(f"No se pudo conectar con Supabase para {table}; revisa SUPABASE_URL y la conectividad.") from exc
         if isinstance(data, dict):
             return [data]
         return data if isinstance(data, list) else []
