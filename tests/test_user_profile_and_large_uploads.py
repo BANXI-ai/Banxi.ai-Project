@@ -35,6 +35,11 @@ def test_user_profile_helper_uses_tax_profile_and_never_shows_access_code():
     }
 
 
+def test_user_profile_formats_license_expiry_as_a_readable_date():
+    profile = build_user_profile("Ana Pérez", expires_at="2027-01-09T18:30:00+00:00")
+    assert profile["expires_at"] == "09/01/2027"
+
+
 def test_upload_limit_recommends_batches_above_15_mib_and_allows_up_to_100_mib():
     at_recommended_limit = evaluate_upload_limit(RECOMMENDED_UPLOAD_BYTES)
     just_over_recommended = evaluate_upload_limit(RECOMMENDED_UPLOAD_BYTES + 1)

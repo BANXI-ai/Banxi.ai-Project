@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import hmac
+from html import escape
 
 from banxi.paquete1 import (
     render_bottom_export_bar,
@@ -98,9 +99,39 @@ def _submit_membership_code() -> None:
     candidate = st.session_state.get("banxi_membership_code", "")
     if authenticate_session(st.session_state, candidate, valid_codes, license_lookup=BILLING_STORE.find_license):
         st.session_state.pop("banxi_access_error", None)
+        st.session_state.pop("banxi_magic_link_error", None)
     else:
         st.session_state["banxi_access_error"] = True
     st.session_state.pop("banxi_membership_code", None)
+
+
+def _handle_magic_login() -> None:
+    """Consume a license code from the email link before showing login UI."""
+    try:
+        candidate = str(st.query_params.get("codigo", "") or "").strip()
+    except Exception:
+        return
+    if not candidate:
+        return
+    try:
+        authenticated = authenticate_session(
+            st.session_state,
+            candidate,
+            (),
+            license_lookup=BILLING_STORE.find_license,
+        )
+    except Exception:
+        authenticated = False
+        st.session_state["banxi_magic_link_error"] = "No se pudo validar el enlace de acceso. Inténtalo de nuevo o pega tu código manualmente."
+    if authenticated:
+        st.session_state.pop("banxi_access_error", None)
+        st.session_state.pop("banxi_magic_link_error", None)
+    elif "banxi_magic_link_error" not in st.session_state:
+        st.session_state["banxi_magic_link_error"] = "El enlace es inválido o la licencia venció. Revisa el código o solicita una renovación."
+    try:
+        del st.query_params["codigo"]
+    except Exception:
+        pass
 
 
 def _render_renewal_form() -> None:
@@ -583,6 +614,8 @@ st.markdown(
       div[data-testid="stButton"] button[kind="primary"], div[data-testid="stDownloadButton"] button {background:#7C3AED; color:#FFFFFF; border-color:#7C3AED; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:#5B21B6; color:#FFFFFF; border-color:#5B21B6; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
+      div[data-testid="stSidebar"] [data-testid="stImage"] img {width:60px!important;height:60px!important;border-radius:50%;object-fit:cover;}
+      .banxi-profile-avatar-fallback {display:inline-flex;width:60px;height:60px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.9rem;font-weight:600;}
       div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
@@ -591,13 +624,14 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-brand_column, profile_column = st.columns([2.25, 1])
-with brand_column:
-    st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
+st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
 _render_admin_panel()
+_handle_magic_login()
 membership_codes = configured_access_codes()
 if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_license):
     _section_heading("01", "Acceso de membresía", "Ingresa tu código para abrir el espacio financiero")
+    if st.session_state.get("banxi_magic_link_error"):
+        st.error(st.session_state["banxi_magic_link_error"])
     if st.session_state.get("banxi_license_access_state") == "expired":
         st.warning("Tu licencia expiró o dejó de estar activa. Registra una renovación para volver a usar BANXI.")
     st.caption("Los archivos se procesan en memoria, sin guardarse en disco. El piloto tiene cupo y uso acotado.")
@@ -619,15 +653,16 @@ if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_lice
     _render_renewal_form()
     st.stop()
 
-with profile_column:
+active_plan = None
+if st.session_state.get("banxi_license_plan_id"):
+    try:
+        active_plan = get_plan(st.session_state["banxi_license_plan_id"])
+    except ValueError:
+        active_plan = None
+with st.sidebar:
+    _render_renewal_form()
     current_profile = dict(st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"])
     current_profile["empresa"] = current_profile.get("empresa") or st.session_state.get("banxi_active_puc_company", "Empresa por definir")
-    active_plan = None
-    if st.session_state.get("banxi_license_plan_id"):
-        try:
-            active_plan = get_plan(st.session_state["banxi_license_plan_id"])
-        except ValueError:
-            active_plan = None
     profile_summary = build_user_profile(
         st.session_state.get("banxi_user_name", ""),
         current_profile,
@@ -637,28 +672,39 @@ with profile_column:
         license_status=st.session_state.get("banxi_license_access_state", "active"),
         expires_at=st.session_state.get("banxi_license_expires_at"),
     )
-    st.text_input("Nombre visible", key="banxi_user_name", placeholder="Tu nombre", label_visibility="collapsed")
-    avatar_upload = st.file_uploader("Foto de perfil (solo sesión)", type=["png", "jpg", "jpeg", "webp"], key="banxi_profile_avatar_upload", label_visibility="collapsed")
-    if avatar_upload is not None:
-        st.session_state["banxi_profile_avatar"] = avatar_upload.getvalue()
+    st.markdown("### Tu perfil BANXI")
     avatar_bytes = st.session_state.get("banxi_profile_avatar")
     if avatar_bytes:
-        st.image(avatar_bytes, width=64)
+        st.image(avatar_bytes, width=60)
     else:
         st.markdown(
-            f'<div style="display:inline-flex;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.82rem;font-weight:600">{profile_summary["initials"]}</div>',
+            f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
             unsafe_allow_html=True,
         )
-    st.markdown(f"**{profile_summary['name']}**")
-    st.caption(f"{profile_summary['tax_profile']} · {profile_summary['company']} · {profile_summary['regime']}")
+    st.markdown(f"**{escape(str(profile_summary['name']))}**")
     st.caption(str(profile_summary["session"]))
-    st.caption(f"Plan: {profile_summary['plan']} · estado {profile_summary['plan_status']}")
+    st.caption(f"{profile_summary['company']} · {profile_summary['regime']}")
+    st.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
     st.caption(f"Vence: {profile_summary['expires_at']}")
-    _render_renewal_form()
-
-with st.sidebar:
-    st.markdown("### BANXI")
-    st.caption("Sesión con acceso de membresía")
+    with st.expander("Editar perfil", expanded=False):
+        with st.form("banxi_profile_edit_form", clear_on_submit=False):
+            edited_name = st.text_input(
+                "Tu nombre",
+                value=str(st.session_state.get("banxi_user_name", "")),
+                key="banxi_profile_name_edit",
+                placeholder="Tu nombre",
+            )
+            edited_avatar = st.file_uploader(
+                "Foto de perfil (PNG, JPG o WEBP)",
+                type=["png", "jpg", "jpeg", "webp"],
+                key="banxi_profile_avatar_edit_upload",
+            )
+            save_profile = st.form_submit_button("Guardar cambios")
+        if save_profile:
+            st.session_state["banxi_user_name"] = edited_name.strip()
+            if edited_avatar is not None:
+                st.session_state["banxi_profile_avatar"] = edited_avatar.getvalue()
+            st.rerun()
     if st.button("Cerrar sesión", key="banxi_logout"):
         close_session(st.session_state)
         st.rerun()
