@@ -59,7 +59,7 @@ def test_rejects_unsupported_extension():
 
 
 def test_rejects_oversized_file():
-    with pytest.raises(FileProcessingError, match="15 MB"):
+    with pytest.raises(FileProcessingError, match="límite configurado"):
         read_transaction_file(b"12345", "movimientos.csv", max_bytes=4)
 
 

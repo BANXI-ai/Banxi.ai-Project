@@ -135,7 +135,8 @@ def read_transaction_file(upload, filename: str, max_bytes: int = MAX_UPLOAD_BYT
     if not content:
         raise FileProcessingError("El archivo está vacío.")
     if len(content) > max_bytes:
-        raise FileProcessingError("El archivo supera el límite de 15 MB.")
+        limit_mib = max_bytes / (1024 * 1024)
+        raise FileProcessingError(f"El archivo supera el límite configurado ({limit_mib:g} MiB).")
 
     try:
         if extension == ".csv":

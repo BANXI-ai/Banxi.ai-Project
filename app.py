@@ -48,6 +48,7 @@ from banxi.tax_profiles import (
     load_tax_profile_json,
     serialize_tax_profile,
 )
+from banxi.user_profile import build_user_profile
 from banxi.errors import BanxiError
 from banxi.export import build_excel_report, build_export_filename
 from banxi.ingestion import read_transaction_file
@@ -256,6 +257,7 @@ def _render_puc_catalog() -> dict:
                 st.success(f"Catálogo cargado para {catalog['empresa']}.")
             except (ValueError, UnicodeDecodeError) as exc:
                 st.error(str(exc))
+        st.session_state["banxi_active_puc_company"] = catalog.get("empresa", "Empresa por definir")
         st.caption("Los presets son ejemplos editables; valida códigos y nombres con el plan de cuentas de la empresa.")
         st.download_button(
             "Descargar catálogo PUC seleccionado",
@@ -302,9 +304,11 @@ def _render_tax_configuration(transactions: pd.DataFrame, puc_catalog: dict | No
         )
         profile_metadata = {
             "nombre": tax_profile["nombre"],
+            "empresa": (puc_catalog or {}).get("empresa", tax_profile.get("empresa", "")),
             "municipio": municipality.strip(),
             "regimen": regime.strip(),
         }
+        st.session_state["banxi_active_tax_profile"] = profile_metadata
         scope = st.selectbox("Aplicar regla a", ["Categoría completa", "Un movimiento"], key="banxi_tax_scope")
         if scope == "Categoría completa":
             target = st.selectbox("Categoría", CATEGORIES, key="banxi_tax_category_target")
@@ -458,7 +462,9 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div><div class="banxi-rule"></div>', unsafe_allow_html=True)
+brand_column, profile_column = st.columns([2.25, 1])
+with brand_column:
+    st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
 membership_codes = configured_access_codes()
 if not is_authenticated(st.session_state):
     _section_heading("01", "Acceso de membresía", "Ingresa tu código para abrir el espacio financiero")
@@ -480,6 +486,31 @@ if not is_authenticated(st.session_state):
         st.error("El código de membresía no es válido.")
     st.stop()
 
+with profile_column:
+    current_profile = dict(st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"])
+    current_profile["empresa"] = current_profile.get("empresa") or st.session_state.get("banxi_active_puc_company", "Empresa por definir")
+    profile_summary = build_user_profile(
+        st.session_state.get("banxi_user_name", ""),
+        current_profile,
+        session_active=True,
+        has_avatar=bool(st.session_state.get("banxi_profile_avatar")),
+    )
+    st.text_input("Nombre visible", key="banxi_user_name", placeholder="Tu nombre", label_visibility="collapsed")
+    avatar_upload = st.file_uploader("Foto de perfil (solo sesión)", type=["png", "jpg", "jpeg", "webp"], key="banxi_profile_avatar_upload", label_visibility="collapsed")
+    if avatar_upload is not None:
+        st.session_state["banxi_profile_avatar"] = avatar_upload.getvalue()
+    avatar_bytes = st.session_state.get("banxi_profile_avatar")
+    if avatar_bytes:
+        st.image(avatar_bytes, width=64)
+    else:
+        st.markdown(
+            f'<div style="display:inline-flex;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.82rem;font-weight:600">{profile_summary["initials"]}</div>',
+            unsafe_allow_html=True,
+        )
+    st.markdown(f"**{profile_summary['name']}**")
+    st.caption(f"{profile_summary['tax_profile']} · {profile_summary['company']} · {profile_summary['regime']}")
+    st.caption(str(profile_summary["session"]))
+
 with st.sidebar:
     st.markdown("### BANXI")
     st.caption("Sesión con acceso de membresía")
@@ -497,7 +528,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-_section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 15 MiB")
+_section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 100 MiB; 15 MiB recomendado para procesamiento rápido")
 usar_demo = st.toggle("Modo demo con datos ficticios", value=False, key="banxi_demo_enabled")
 st.download_button(
     "Descargar CSV de muestra",
@@ -741,8 +772,10 @@ if "datos_banxi" in st.session_state:
         st.markdown(f'<div class="banxi-filename">{export_filename}</div>', unsafe_allow_html=True)
         file_size_bytes = int(getattr(archivo, "size", 0) or 0)
         audit_warnings = []
-        if file_size_bytes > RECOMMENDED_UPLOAD_BYTES:
-            audit_warnings.append("Archivo por encima del umbral recomendado de 10 MiB; revisar integridad y alcance.")
+        batch_required = file_size_bytes > RECOMMENDED_UPLOAD_BYTES
+        batch_accepted = not batch_required or bool(st.session_state.get("banxi_large_file_batch_accepted"))
+        if batch_required:
+            audit_warnings.append("Archivo por encima del umbral recomendado de 15 MiB; se aceptó continuar por lotes de clasificación.")
         if omitted_rows:
             audit_warnings.append(f"Se omitieron {omitted_rows} filas durante la lectura.")
         if duplicates:
@@ -762,6 +795,9 @@ if "datos_banxi" in st.session_state:
             "selected_modes": _selected_modes,
             "is_demo": usar_demo,
             "file_size_mib": round(file_size_bytes / (1024 * 1024), 2),
+            "recommended_upload_mib": 15.0,
+            "batch_required": batch_required,
+            "batch_accepted": batch_accepted,
             "warnings": audit_warnings,
             "tax_profile": tax_profile_metadata,
             "puc_company": puc_catalog.get("empresa") if puc_catalog else "Referencias BANXI",
