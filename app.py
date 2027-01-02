@@ -624,7 +624,7 @@ st.markdown(
       h1 {font-size: 1.85rem; font-weight: 650;}
       h2 {font-size: 1.28rem; font-weight: 600; margin-top: 2rem;}
       p, [data-testid="stCaptionContainer"] {color: #94A3B8;}
-      .banxi-brand-row {display:flex; align-items:center; gap:12px; margin:0 0 .4rem; padding:.25rem 0 .35rem .8rem; border-left:2px solid rgba(139,92,246,.58); background:linear-gradient(90deg,rgba(124,58,237,.055),transparent 48%);}
+      .banxi-brand-row {box-sizing:border-box; min-height:94px; display:flex; align-items:center; gap:12px; margin:0 0 .4rem; padding:.25rem 0 .35rem .8rem; border-left:2px solid rgba(139,92,246,.58); background:linear-gradient(90deg,rgba(124,58,237,.055),transparent 48%);}
       .banxi-brand {font-size:1.18rem; line-height:1.2; font-weight:680; letter-spacing:-.02em; color:#F8FAFC;}
       .banxi-brand-copy {display:flex; align-items:center; flex-wrap:wrap; gap:.55rem .8rem;}
       .banxi-status {font-size:.72rem; color:#C4B5FD; background:rgba(124,58,237,.10); border:1px solid rgba(139,92,246,.28); padding:.32rem .62rem; border-radius:999px;}
@@ -639,7 +639,7 @@ st.markdown(
       .banxi-step:last-child {border-right:0;}
       .banxi-step b {display:block; color:#64748B; font-size:.7rem; letter-spacing:.08em; margin-bottom:.28rem;}
       .banxi-step span {color:#E2E8F0; font-size:.84rem; font-weight:550;}
-      .banxi-step:first-child {background:rgba(124,58,237,.085); box-shadow:inset 0 2px 0 rgba(139,92,246,.74);}
+      .banxi-step:first-child {background:rgba(124,58,237,.045); box-shadow:inset 0 2px 0 rgba(139,92,246,.38);}
       .banxi-step:first-child b {color:#A78BFA;}
       .banxi-step:hover {background:rgba(139,92,246,.065); border-color:rgba(139,92,246,.32); transform:translateY(-1px);}
       .banxi-kpi {box-sizing:border-box; height:138px; display:flex; flex-direction:column; justify-content:space-between; background:#111827; border:1px solid #1F2937; border-radius:12px; padding:1rem 1.05rem; overflow:hidden; transition:transform .18s ease,border-color .18s ease,background-color .18s ease;}
@@ -676,6 +676,7 @@ st.markdown(
       [data-testid="stSidebar"] .banxi-profile-heading {color:#94A3B8;font-size:.68rem;font-weight:650;letter-spacing:.09em;text-transform:uppercase;margin:0 0 .55rem;}
       [data-testid="stSidebar"] .st-key-banxi_profile_panel p {margin-bottom:.32rem;line-height:1.4;}
       [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:#0B0F17;padding:.8rem 0 .45rem;border-top:1px solid #263244;}
+      [data-testid="stSidebar"] .st-key-banxi_legal_footer {margin-top:.75rem;}
       [data-testid="stPopoverBody"] {padding:1rem!important;}
       [data-testid="stExpander"] summary {min-height:3.15rem;padding:.72rem .85rem;}
       [data-testid="stExpander"] details {border-radius:11px;}
@@ -839,13 +840,14 @@ with st.sidebar:
         if footer_logout.button("Cerrar sesión", key="banxi_logout", use_container_width=True):
             close_session(st.session_state)
             st.rerun()
-        with st.popover("Privacidad · Términos · Soporte", width="stretch"):
-            st.markdown("**Privacidad**")
-            st.write("BANXI procesa extractos en memoria para el análisis contable. El archivo original no se conserva en disco ni se comparte. Si aceptas usar Gemini, solo se envían a Google las descripciones y montos pendientes de clasificación.")
-            st.markdown("**Términos de uso**")
-            st.write("BANXI es un asistente de preconciliación y propuesta de asientos. Revisa cada resultado con una persona contadora antes de contabilizar o declarar; no sustituye el criterio profesional ni constituye asesoría tributaria definitiva.")
-            st.markdown("**Soporte**")
-            st.write("Para ayuda con tu cuenta o licencia, responde al correo de activación o contacta al administrador BANXI que te la asignó.")
+        with st.container(key="banxi_legal_footer"):
+            with st.popover("Privacidad · Términos · Soporte", width="stretch"):
+                st.markdown("**Privacidad**")
+                st.write("BANXI procesa extractos en memoria para el análisis contable. El archivo original no se conserva en disco ni se comparte. Si aceptas usar Gemini, solo se envían a Google las descripciones y montos pendientes de clasificación.")
+                st.markdown("**Términos de uso**")
+                st.write("BANXI es un asistente de preconciliación y propuesta de asientos. Revisa cada resultado con una persona contadora antes de contabilizar o declarar; no sustituye el criterio profesional ni constituye asesoría tributaria definitiva.")
+                st.markdown("**Soporte**")
+                st.write("Para ayuda con tu cuenta o licencia, responde al correo de activación o contacta al administrador BANXI que te la asignó.")
 
 st.markdown(
     '<div class="banxi-steps">'
