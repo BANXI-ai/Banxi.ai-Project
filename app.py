@@ -618,22 +618,24 @@ st.markdown(
       [data-testid="stDataFrame"] *, [data-testid="stTable"] *, input, button {font-variant-numeric: tabular-nums; font-feature-settings: "tnum";}
       #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"] {visibility: hidden;}
       header[data-testid="stHeader"] {background: transparent;}
-      .block-container {max-width: 1200px; width:100%; margin:0 auto; padding: .85rem 2rem 4rem;}
+      .block-container {max-width: 1200px; width:100%; margin:0 auto; padding: 1.35rem 2.2rem 5rem;}
+      .block-container > div[data-testid="stVerticalBlock"] {gap:1rem;}
       h1, h2, h3, h4 {color: #F8FAFC; letter-spacing: -.025em;}
       h1 {font-size: 1.85rem; font-weight: 650;}
       h2 {font-size: 1.28rem; font-weight: 600; margin-top: 2rem;}
       p, [data-testid="stCaptionContainer"] {color: #94A3B8;}
-      .banxi-brand-row {display:flex; align-items:center; gap:14px; margin:0 0 .55rem; padding:.25rem 0 .8rem .8rem; border-left:2px solid rgba(139,92,246,.58); background:linear-gradient(90deg,rgba(124,58,237,.055),transparent 48%);}
-      .banxi-brand {font-size:1.45rem; line-height:1; font-weight:750; letter-spacing:.06em; color:#F8FAFC;}
+      .banxi-brand-row {display:flex; align-items:center; gap:12px; margin:0 0 .4rem; padding:.25rem 0 .35rem .8rem; border-left:2px solid rgba(139,92,246,.58); background:linear-gradient(90deg,rgba(124,58,237,.055),transparent 48%);}
+      .banxi-brand {font-size:1.18rem; line-height:1.2; font-weight:680; letter-spacing:-.02em; color:#F8FAFC;}
+      .banxi-brand-copy {display:flex; align-items:center; flex-wrap:wrap; gap:.55rem .8rem;}
       .banxi-status {font-size:.72rem; color:#C4B5FD; background:rgba(124,58,237,.10); border:1px solid rgba(139,92,246,.28); padding:.32rem .62rem; border-radius:999px;}
       .banxi-subtitle {margin:.2rem 0 1.2rem; color:#94A3B8; font-size:.94rem;}
       .banxi-rule {height:1px; background:#1F2937; margin:0 0 1.6rem;}
-      .banxi-section {display:flex; align-items:flex-start; gap:.8rem; margin:1.65rem 0 .9rem;}
+      .banxi-section {display:flex; align-items:flex-start; gap:.9rem; margin:2.05rem 0 1.1rem;}
       .banxi-section-number {display:inline-flex; align-items:center; justify-content:center; min-width:2rem; height:2rem; border:1px solid #263244; border-radius:9px; color:#93C5FD; background:#111827; font-size:.72rem; font-weight:650; letter-spacing:.04em;}
       .banxi-section-title {color:#F8FAFC; font-size:1.08rem; line-height:1.25; font-weight:620; letter-spacing:-.015em;}
       .banxi-section-detail {margin-top:.18rem; color:#64748B; font-size:.76rem;}
-      .banxi-steps {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin:.6rem 0 1.8rem; border:1px solid #1F2937; border-radius:12px; overflow:hidden; background:#111827;}
-      .banxi-step {padding:.9rem 1rem; min-height:68px; border-right:1px solid #1F2937; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
+      .banxi-steps {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin:.85rem 0 2.1rem; border:1px solid #1F2937; border-radius:14px; overflow:hidden; background:#111827;}
+      .banxi-step {padding:1.05rem 1.15rem; min-height:78px; border-right:1px solid #1F2937; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       .banxi-step:last-child {border-right:0;}
       .banxi-step b {display:block; color:#64748B; font-size:.7rem; letter-spacing:.08em; margin-bottom:.28rem;}
       .banxi-step span {color:#E2E8F0; font-size:.84rem; font-weight:550;}
@@ -667,18 +669,29 @@ st.markdown(
       div[data-testid="stButton"] button[kind="primary"], div[data-testid="stDownloadButton"] button {background:#7C3AED; color:#FFFFFF; border-color:#7C3AED; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:#5B21B6; color:#FFFFFF; border-color:#5B21B6; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
-      div[data-testid="stSidebar"] [data-testid="stImage"] img {width:60px!important;height:60px!important;border-radius:50%;object-fit:cover;}
-      .banxi-profile-avatar-fallback {display:inline-flex;width:60px;height:60px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.9rem;font-weight:600;}
-      [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:#0B0F17;padding:.55rem 0 .25rem;border-top:1px solid #263244;}
+      [data-testid="stSidebar"] .block-container {padding:1.25rem .95rem 1.2rem;}
+      [data-testid="stSidebar"] .st-key-banxi_profile_panel {background:linear-gradient(145deg,#111923,#0E141D);border:1px solid #263244;border-radius:14px;padding:1rem .95rem .8rem;margin:.85rem 0 1.1rem;box-shadow:0 5px 16px rgba(0,0,0,.12);}
+      [data-testid="stSidebar"] .st-key-banxi_profile_panel [data-testid="stImage"] img {width:48px!important;height:48px!important;border-radius:50%;object-fit:cover;border:1px solid #334155;}
+      [data-testid="stSidebar"] .banxi-profile-avatar-fallback {display:inline-flex;width:48px;height:48px;border-radius:50%;align-items:center;justify-content:center;background:linear-gradient(145deg,#243449,#172333);border:1px solid #3B4B61;color:#E2E8F0;font-size:.82rem;font-weight:650;letter-spacing:.02em;}
+      [data-testid="stSidebar"] .banxi-profile-heading {color:#94A3B8;font-size:.68rem;font-weight:650;letter-spacing:.09em;text-transform:uppercase;margin:0 0 .55rem;}
+      [data-testid="stSidebar"] .st-key-banxi_profile_panel p {margin-bottom:.32rem;line-height:1.4;}
+      [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:#0B0F17;padding:.8rem 0 .45rem;border-top:1px solid #263244;}
+      [data-testid="stPopoverBody"] {padding:1rem!important;}
+      [data-testid="stExpander"] summary {min-height:3.15rem;padding:.72rem .85rem;}
+      [data-testid="stExpander"] details {border-radius:11px;}
       div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
-      @media (max-width: 800px) {.block-container{padding:.65rem 1rem 3rem}.banxi-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.banxi-step:nth-child(2){border-right:0}.banxi-step:nth-child(-n+2){border-bottom:1px solid #1F2937}.banxi-nonop-grid{grid-template-columns:1fr}.banxi-nonop-total{grid-column:1}}
+      @media (max-width: 800px) {.block-container{padding:1rem 1.1rem 3.5rem}.banxi-steps{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:1.7rem}.banxi-step:nth-child(2){border-right:0}.banxi-step:nth-child(-n+2){border-bottom:1px solid #1F2937}.banxi-nonop-grid{grid-template-columns:1fr}.banxi-nonop-total{grid-column:1}}
     </style>
     """,
     unsafe_allow_html=True,
 )
-st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
+brand_logo, brand_copy = st.columns([2, 5], gap="medium", vertical_alignment="center")
+with brand_logo:
+    st.image("assets/logo_banxi.png", width=165)
+with brand_copy:
+    st.markdown('<div class="banxi-brand-row"><div><div class="banxi-brand-copy"><span class="banxi-brand">Control financiero claro</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Asistencia para revisar y organizar los movimientos de tu negocio.</div></div></div>', unsafe_allow_html=True)
 _render_admin_panel()
 _handle_magic_login()
 membership_codes = configured_access_codes()
@@ -744,18 +757,19 @@ with st.sidebar:
         license_status=st.session_state.get("banxi_license_access_state", "active"),
         expires_at=st.session_state.get("banxi_license_expires_at"),
     )
-    st.markdown("**Tu perfil BANXI**")
-    profile_avatar, profile_details = st.columns([1, 3], gap="small", vertical_alignment="center")
-    if avatar_bytes:
-        profile_avatar.image(avatar_bytes, width=52)
-    else:
-        profile_avatar.markdown(
-            f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
-            unsafe_allow_html=True,
-        )
-    profile_details.markdown(f"**{escape(str(profile_summary['name']))}**")
-    profile_details.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
-    st.caption(f"Vence: {profile_summary['expires_at']}")
+    with st.container(key="banxi_profile_panel"):
+        st.markdown('<div class="banxi-profile-heading">Tu perfil BANXI</div>', unsafe_allow_html=True)
+        profile_avatar, profile_details = st.columns([1, 3], gap="small", vertical_alignment="center")
+        if avatar_bytes:
+            profile_avatar.image(avatar_bytes, width=48)
+        else:
+            profile_avatar.markdown(
+                f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
+                unsafe_allow_html=True,
+            )
+        profile_details.markdown(f"**{escape(str(profile_summary['name']))}**")
+        profile_details.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
+        st.caption(f"Vence · {profile_summary['expires_at']}")
 
     with st.container(key="banxi_sidebar_footer"):
         footer_settings, footer_logout = st.columns([1, 3], gap="small", vertical_alignment="center")
@@ -844,6 +858,7 @@ st.markdown(
 )
 
 _section_heading("01", "Cargar extracto", "Archivo CSV o Excel · máximo 100 MiB; 15 MiB recomendado para procesamiento rápido")
+st.caption("Entrada: extracto .csv o .xlsx. Resultado: movimientos listos para mapear y revisar; la descarga de muestra enseña el formato esperado.")
 usar_demo = st.toggle("Modo demo con datos ficticios", value=False, key="banxi_demo_enabled")
 st.download_button(
     "Descargar CSV de muestra",
@@ -893,6 +908,7 @@ except BanxiError as exc:
     st.stop()
 
 _section_heading("02", "Revisión y clasificación", "Confirma las columnas del extracto y revisa posibles duplicados")
+st.caption("Entrada: columnas de fecha, descripción y monto. Resultado: movimientos normalizados, categorías propuestas y alertas para revisar antes de continuar.")
 c1, c2, c3 = st.columns(3)
 col_fecha = c1.selectbox("Fecha", df.columns)
 col_desc = c2.selectbox("Descripción", df.columns, index=min(1, len(df.columns) - 1))
@@ -1050,6 +1066,7 @@ if "datos_banxi" in st.session_state:
         st.session_state["datos_banxi"] = editados
 
     _section_heading("03", "Análisis financiero", "Resumen de ingresos y gastos operativos")
+    st.caption("Resultado: indicadores y gráficos por categoría; aportes y traslados internos aparecen separados del resultado operativo.")
     operational_editados = editados.loc[~editados["categoria"].isin(NON_OPERATIONAL_CATEGORIES)]
     chart_frame = _filter_transactions(operational_editados, search, type_filter, category_filter)
     expenses = chart_frame.loc[chart_frame.monto < 0].copy()
@@ -1088,6 +1105,7 @@ if "datos_banxi" in st.session_state:
     st.altair_chart((compare_bars + compare_labels).properties(height=150, padding={"left": 4, "right": 112, "top": 8, "bottom": 8}).configure(background="transparent").configure_view(stroke=None), **stretch_width_kwargs(st.altair_chart))
 
     _section_heading("04", "Exportar informe", "Descarga el detalle y el resumen financiero")
+    st.caption("Resultado: Excel de cinco hojas con movimientos, resumen, asientos propuestos, soporte técnico y valores PUC. Revisa los resultados antes de contabilizar o declarar.")
     try:
         if "Revisión tributaria" in _selected_modes:
             tax_configs, tax_profile_metadata = _render_tax_configuration(editados, puc_catalog)

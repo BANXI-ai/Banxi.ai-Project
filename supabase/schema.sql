@@ -95,3 +95,5 @@ alter table public.user_profiles enable row level security;
 
 -- No client policies are defined: access stays server-side through the service
 -- role. Add narrowly scoped policies only if a separate admin client is built.
+
+grant select, insert, update, delete on public.user_profiles to service_role;
