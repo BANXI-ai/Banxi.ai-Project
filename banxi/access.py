@@ -5,6 +5,7 @@ import math
 import os
 import time
 from collections.abc import Mapping, MutableMapping, Sequence
+from datetime import datetime, timezone
 
 AUTH_SESSION_KEY = "banxi_membership_authenticated"
 ACCESS_FAILURES_KEY = "banxi_access_failures"
@@ -32,6 +33,12 @@ SESSION_DATA_KEYS = (
     "banxi_classification_cache",
     "banxi_membership_code",
     "banxi_access_error",
+    "banxi_membership_access_type",
+    "banxi_license_id",
+    "banxi_license_plan_id",
+    "banxi_license_expires_at",
+    "banxi_license_access_state",
+    "banxi_last_payment_request_id",
     ACCESS_FAILURES_KEY,
     ACCESS_LOCKED_UNTIL_KEY,
     GEMINI_LAST_REQUEST_KEY,
@@ -68,8 +75,42 @@ def configured_access_codes(secrets: Mapping | None = None) -> tuple[str, ...]:
     return parse_access_codes(value)
 
 
-def is_authenticated(session: Mapping) -> bool:
-    return session.get(AUTH_SESSION_KEY) is True
+def _parse_expiry(value: object) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+
+
+def is_authenticated(
+    session: MutableMapping,
+    *,
+    license_lookup=None,
+    now: datetime | None = None,
+) -> bool:
+    """Validate active license status and expiry on every app rerun.
+
+    Existing BANXI_ACCESS_CODES sessions keep their legacy no-expiry behavior.
+    """
+    if session.get(AUTH_SESSION_KEY) is not True:
+        return False
+    if session.get("banxi_membership_access_type") != "license":
+        return True
+    license_id = session.get("banxi_license_id")
+    current_license = license_lookup(str(license_id)) if license_lookup and license_id else None
+    expiry = _parse_expiry((current_license or {}).get("expires_at"))
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    if not current_license or current_license.get("status") != "active" or expiry is None or current > expiry:
+        session["banxi_license_access_state"] = "expired"
+        session[AUTH_SESSION_KEY] = False
+        return False
+    session["banxi_license_plan_id"] = current_license.get("plan_id")
+    session["banxi_license_expires_at"] = current_license.get("expires_at")
+    session["banxi_license_access_state"] = "active"
+    return True
 
 
 def access_lock_remaining(session: Mapping, *, now: float | None = None) -> int:
@@ -104,6 +145,8 @@ def authenticate_session(
     now: float | None = None,
     max_attempts: int = MAX_ACCESS_ATTEMPTS,
     lock_seconds: int = ACCESS_LOCK_SECONDS,
+    license_lookup=None,
+    license_now: datetime | None = None,
 ) -> bool:
     """Set authenticated state only after a constant-time code comparison."""
     current_time = time.monotonic() if now is None else now
@@ -119,6 +162,25 @@ def authenticate_session(
         matched = hmac.compare_digest(submitted, str(code).encode("utf-8")) or matched
     if matched and submitted:
         session[AUTH_SESSION_KEY] = True
+        session["banxi_membership_access_type"] = "static_code"
+        session.pop("banxi_license_id", None)
+        session.pop("banxi_license_plan_id", None)
+        session.pop("banxi_license_expires_at", None)
+        session.pop("banxi_license_access_state", None)
+        session.pop(ACCESS_FAILURES_KEY, None)
+        return True
+    license_record = license_lookup(candidate) if license_lookup else None
+    expiry = _parse_expiry((license_record or {}).get("expires_at"))
+    current = license_now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    if license_record and license_record.get("status") == "active" and expiry and current <= expiry:
+        session[AUTH_SESSION_KEY] = True
+        session["banxi_membership_access_type"] = "license"
+        session["banxi_license_id"] = license_record.get("id")
+        session["banxi_license_plan_id"] = license_record.get("plan_id")
+        session["banxi_license_expires_at"] = license_record.get("expires_at")
+        session["banxi_license_access_state"] = "active"
         session.pop(ACCESS_FAILURES_KEY, None)
         return True
     failures = int(session.get(ACCESS_FAILURES_KEY, 0)) + 1

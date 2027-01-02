@@ -29,6 +29,9 @@ def test_user_profile_helper_uses_tax_profile_and_never_shows_access_code():
         "tax_profile": "Perfil Bogotá",
         "session": "Sesión activa · código validado",
         "has_avatar": True,
+        "plan": "Acceso BANXI (código)",
+        "plan_status": "active",
+        "expires_at": "Sin vencimiento registrado",
     }
 
 

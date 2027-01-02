@@ -25,6 +25,7 @@ from banxi.access import (
     mark_session_request,
     session_cooldown_remaining,
 )
+from banxi.billing import get_billing_store, get_nequi_payment_details, submit_payment_request
 from banxi.demo import (
     DEMO_CSV,
     DEMO_FILENAME,
@@ -49,12 +50,15 @@ from banxi.tax_profiles import (
     serialize_tax_profile,
 )
 from banxi.user_profile import build_user_profile
+from banxi.plans import PURCHASABLE_PLANS, format_cop as format_plan_cop, get_plan
 from banxi.errors import BanxiError
 from banxi.export import build_excel_report, build_export_filename
 from banxi.ingestion import read_transaction_file
 from banxi.journal import TAX_MODES, TAX_TYPES, build_journal_entries
 from banxi.reconciliation import reconcile_transactions
 from banxi.service import categorize, find_possible_duplicates, find_special_review_flags, find_transaction_anomalies, format_cop, format_date, prepare_transactions, summarize_financial_flows
+
+BILLING_STORE = get_billing_store()
 
 
 def obtener_api_key():
@@ -90,11 +94,47 @@ def _section_heading(number: str, title: str, detail: str = "") -> None:
 def _submit_membership_code() -> None:
     valid_codes = configured_access_codes()
     candidate = st.session_state.get("banxi_membership_code", "")
-    if authenticate_session(st.session_state, candidate, valid_codes):
+    if authenticate_session(st.session_state, candidate, valid_codes, license_lookup=BILLING_STORE.find_license):
         st.session_state.pop("banxi_access_error", None)
     else:
         st.session_state["banxi_access_error"] = True
     st.session_state.pop("banxi_membership_code", None)
+
+
+def _render_renewal_form() -> None:
+    """Collect a manual Nequi payment reference; never grant access here."""
+    details = get_nequi_payment_details()
+    with st.expander("Renovar / Activar plan", expanded=False):
+        available_plans = {"demo_piloto": get_plan("demo_piloto"), **PURCHASABLE_PLANS}
+        plan_ids = list(available_plans)
+        plan_id = st.selectbox(
+            "Plan elegido",
+            plan_ids,
+            format_func=lambda value: f"{available_plans[value]['name']} · {format_plan_cop(available_plans[value]['price_cop'])}",
+            key="banxi_renewal_plan",
+        )
+        plan = available_plans[plan_id]
+        st.markdown(f"**{plan['name']}** · {format_plan_cop(plan['price_cop'])}")
+        st.caption(f"Vigencia: {plan['days']} días · Máximo {plan['max_rows']:,} filas · PUC {'incluido' if plan['puc'] else 'no incluido'} · revisión tributaria {'incluida' if plan['tax_review'] else 'no incluida'} · lotes >15 MiB {'incluidos' if plan['large_file_batches'] else 'no incluidos'}".replace(",", "."))
+        if plan["price_cop"]:
+            st.write("Transferencia manual por Nequi")
+            st.code(f"Número: {details['number']}\nTitular: {details['holder_name']}")
+        else:
+            st.caption("El plan Demo / Piloto no tiene costo. La activación requiere revisión manual de la solicitud.")
+        with st.form("banxi_payment_request_form", clear_on_submit=True):
+            email = st.text_input("Correo para recibir el código")
+            reference = st.text_input("Número de comprobante o referencia Nequi") if plan["price_cop"] else "Solicitud de piloto sin pago"
+            submitted = st.form_submit_button("Registrar pago para revisión manual", type="primary")
+        if submitted:
+            try:
+                request = submit_payment_request(email, plan_id, reference, BILLING_STORE)
+                st.session_state["banxi_last_payment_request_id"] = request["id"]
+                st.success("Solicitud registrada como pendiente de revisión manual. El acceso no se activa hasta que se apruebe el pago.")
+            except (ValueError, RuntimeError) as exc:
+                st.error(str(exc))
+        request_id = st.session_state.get("banxi_last_payment_request_id")
+        if request_id:
+            st.caption(f"Referencia de solicitud: {request_id} · estado pendiente de revisión manual")
 
 
 def _chart_data(frame: pd.DataFrame, category_column: str, value_column: str) -> pd.DataFrame:
@@ -466,34 +506,46 @@ brand_column, profile_column = st.columns([2.25, 1])
 with brand_column:
     st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
 membership_codes = configured_access_codes()
-if not is_authenticated(st.session_state):
+if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_license):
     _section_heading("01", "Acceso de membresía", "Ingresa tu código para abrir el espacio financiero")
+    if st.session_state.get("banxi_license_access_state") == "expired":
+        st.warning("Tu licencia expiró o dejó de estar activa. Registra una renovación para volver a usar BANXI.")
     st.caption("Los archivos se procesan en memoria, sin guardarse en disco. El piloto tiene cupo y uso acotado.")
     lock_remaining = access_lock_remaining(st.session_state)
     if not membership_codes:
-        st.error("El acceso está cerrado porque no hay códigos configurados. Define BANXI_ACCESS_CODES en el entorno o en Streamlit Secrets.")
+        st.caption("Los códigos estáticos heredados no están configurados; también puedes ingresar un código de licencia aprobado.")
     with st.form("banxi_membership_access_form", clear_on_submit=True):
         st.text_input("Código de membresía", type="password", key="banxi_membership_code", autocomplete="off", disabled=lock_remaining > 0)
         st.form_submit_button(
             "Entrar a BANXI",
             type="primary",
-            disabled=not membership_codes or lock_remaining > 0,
+            disabled=lock_remaining > 0,
             on_click=_submit_membership_code,
         )
     if lock_remaining:
         st.error(f"Demasiados intentos. Espera {lock_remaining} segundos para volver a intentar.")
     elif st.session_state.get("banxi_access_error"):
         st.error("El código de membresía no es válido.")
+    _render_renewal_form()
     st.stop()
 
 with profile_column:
     current_profile = dict(st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"])
     current_profile["empresa"] = current_profile.get("empresa") or st.session_state.get("banxi_active_puc_company", "Empresa por definir")
+    active_plan = None
+    if st.session_state.get("banxi_license_plan_id"):
+        try:
+            active_plan = get_plan(st.session_state["banxi_license_plan_id"])
+        except ValueError:
+            active_plan = None
     profile_summary = build_user_profile(
         st.session_state.get("banxi_user_name", ""),
         current_profile,
         session_active=True,
         has_avatar=bool(st.session_state.get("banxi_profile_avatar")),
+        plan=active_plan,
+        license_status=st.session_state.get("banxi_license_access_state", "active"),
+        expires_at=st.session_state.get("banxi_license_expires_at"),
     )
     st.text_input("Nombre visible", key="banxi_user_name", placeholder="Tu nombre", label_visibility="collapsed")
     avatar_upload = st.file_uploader("Foto de perfil (solo sesión)", type=["png", "jpg", "jpeg", "webp"], key="banxi_profile_avatar_upload", label_visibility="collapsed")
@@ -510,6 +562,9 @@ with profile_column:
     st.markdown(f"**{profile_summary['name']}**")
     st.caption(f"{profile_summary['tax_profile']} · {profile_summary['company']} · {profile_summary['regime']}")
     st.caption(str(profile_summary["session"]))
+    st.caption(f"Plan: {profile_summary['plan']} · estado {profile_summary['plan_status']}")
+    st.caption(f"Vence: {profile_summary['expires_at']}")
+    _render_renewal_form()
 
 with st.sidebar:
     st.markdown("### BANXI")
@@ -544,6 +599,16 @@ else:
     archivo = st.file_uploader("Selecciona un archivo", type=["csv", "xlsx"], label_visibility="collapsed", key="banxi_upload")
 _selected_modes = render_step01_mode_selector()
 _selected_sheet, _upload_limit, _can_continue = render_upload_ux_gate(archivo)
+if active_plan:
+    if "Asientos contables (PUC)" in _selected_modes and not active_plan["puc"]:
+        st.error(f"El plan {active_plan['name']} no incluye acceso a PUC. Activa otro plan para usar ese módulo.")
+        st.stop()
+    if "Revisión tributaria" in _selected_modes and not active_plan["tax_review"]:
+        st.error(f"El plan {active_plan['name']} no incluye revisión tributaria. Activa otro plan para usar ese módulo.")
+        st.stop()
+    if _upload_limit.batch_required and not active_plan["large_file_batches"]:
+        st.error(f"El plan {active_plan['name']} no incluye procesamiento por lotes para archivos mayores de 15 MiB.")
+        st.stop()
 if not _selected_modes:
     st.stop()
 if archivo is not None and not _can_continue:
@@ -585,6 +650,10 @@ try:
     datos = prepare_transactions(df, col_fecha, col_desc, col_monto)
 except BanxiError as exc:
     st.error(str(exc))
+    st.stop()
+
+if active_plan and len(datos) > int(active_plan["max_rows"]):
+    st.error(f"El plan {active_plan['name']} admite hasta {active_plan['max_rows']:,} filas por archivo. Este archivo contiene {len(datos):,}.".replace(",", "."))
     st.stop()
 
 if usar_demo and "datos_banxi" not in st.session_state:
