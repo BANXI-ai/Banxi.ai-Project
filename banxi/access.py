@@ -39,6 +39,7 @@ SESSION_DATA_KEYS = (
     "banxi_license_expires_at",
     "banxi_license_access_state",
     "banxi_last_payment_request_id",
+    "banxi_admin_authenticated",
     ACCESS_FAILURES_KEY,
     ACCESS_LOCKED_UNTIL_KEY,
     GEMINI_LAST_REQUEST_KEY,

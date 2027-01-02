@@ -56,7 +56,9 @@ def get_nequi_payment_details(
 class BillingStore(Protocol):
     def create_payment_request(self, request: dict[str, Any]) -> dict[str, Any]: ...
     def get_payment_request(self, request_id: str) -> dict[str, Any] | None: ...
+    def list_pending_payment_requests(self) -> list[dict[str, Any]]: ...
     def update_payment_request(self, request_id: str, changes: dict[str, Any], expected_status: str | None = None) -> dict[str, Any] | None: ...
+    def reject_payment_request(self, request_id: str, *, reviewer: str = "BANXI admin", now: str | None = None) -> dict[str, Any] | None: ...
     def insert_license(self, license_record: dict[str, Any]) -> dict[str, Any]: ...
     def get_license_by_code(self, code: str) -> dict[str, Any] | None: ...
     def get_license(self, license_id: str) -> dict[str, Any] | None: ...
@@ -80,6 +82,18 @@ class MemoryBillingStore:
         with self._lock:
             item = self.payment_requests.get(str(request_id))
             return dict(item) if item else None
+
+    def list_pending_payment_requests(self) -> list[dict[str, Any]]:
+        with self._lock:
+            pending = [dict(item) for item in self.payment_requests.values() if item.get("status") == PAYMENT_PENDING]
+        return sorted(pending, key=lambda item: str(item.get("created_at", "")))
+
+    def reject_payment_request(self, request_id: str, *, reviewer: str = "BANXI admin", now: str | None = None) -> dict[str, Any] | None:
+        return self.update_payment_request(
+            request_id,
+            {"status": "rejected", "reviewed_by": reviewer, "reviewed_at": now or datetime.now(timezone.utc).isoformat()},
+            expected_status=PAYMENT_PENDING,
+        )
 
     def update_payment_request(self, request_id: str, changes: dict[str, Any], expected_status: str | None = None) -> dict[str, Any] | None:
         with self._lock:
@@ -183,24 +197,10 @@ class SupabaseBillingStore:
 
 
 def get_billing_store(*, env: dict[str, str] | None = None, secrets: Any = None) -> BillingStore:
-    """Select Supabase when configured, otherwise a shared in-process store."""
-    environment = os.environ if env is None else env
-    if secrets is None:
-        try:
-            import streamlit as st
+    """Select the requests adapter or preserve the shared in-memory fallback."""
+    from .supabase_store import get_store
 
-            secrets = st.secrets
-        except Exception:
-            secrets = {}
-    url = _get_setting("BANXI_SUPABASE_URL", environment, secrets)
-    key = _get_setting("BANXI_SUPABASE_SERVICE_ROLE_KEY", environment, secrets)
-    if url and key:
-        return SupabaseBillingStore(url, key)
-    global _DEFAULT_MEMORY_STORE
-    with _STORE_LOCK:
-        if _DEFAULT_MEMORY_STORE is None:
-            _DEFAULT_MEMORY_STORE = MemoryBillingStore()
-        return _DEFAULT_MEMORY_STORE
+    return get_store(env=os.environ if env is None else env, secrets=secrets)
 
 
 def submit_payment_request(email: str, plan_id: str, reference: str, store: BillingStore) -> dict[str, Any]:

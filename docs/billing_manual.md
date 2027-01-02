@@ -17,12 +17,12 @@ El umbral técnico recomendado para carga rápida sigue en 15 MiB y el máximo d
 Configura los valores fuera del repositorio. No agregues secretos a archivos fuente:
 
 - `BANXI_NEQUI_NUMBER` y `BANXI_NEQUI_HOLDER_NAME`: datos que verá el cliente.
-- `BANXI_SUPABASE_URL` y `BANXI_SUPABASE_SERVICE_ROLE_KEY`: activa el almacenamiento Supabase. La clave de servicio debe permanecer solo en el servidor.
+- `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`: activa el almacenamiento Supabase. También se aceptan los nombres heredados `BANXI_SUPABASE_URL` y `BANXI_SUPABASE_SERVICE_ROLE_KEY`. La clave de servicio debe permanecer solo en el servidor.
 - `BANXI_RESEND_API_KEY` y opcionalmente `BANXI_MAIL_FROM`, o bien `BANXI_SMTP_HOST`, `BANXI_SMTP_PORT`, `BANXI_SMTP_USERNAME`, `BANXI_SMTP_PASSWORD` y `BANXI_MAIL_FROM`.
 
 Sin configuración de Nequi se muestran textos neutrales. Sin Supabase las solicitudes y licencias usan memoria del proceso y se pierden al reiniciar. Sin credenciales de correo el mailer devuelve `dry_run` y no registra el código.
 
-El SQL mínimo de Supabase está en [`supabase_schema.sql`](supabase_schema.sql). Estas tablas están preparadas para consultas del adaptador desde el servidor; agrega políticas administrativas antes de exponer una interfaz de aprobación.
+El SQL mínimo de Supabase está en [`../supabase/schema.sql`](../supabase/schema.sql). Estas tablas están preparadas para consultas del adaptador desde el servidor; agrega políticas administrativas antes de exponer una interfaz de aprobación.
 
 ## Revisión manual
 
