@@ -43,6 +43,15 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
             "warnings": ["1 fila omitida"],
             "tax_profile": {"nombre": "Perfil revisado", "municipio": "Bogotá", "regimen": "Por confirmar"},
             "puc_company": "Comercio demo",
+            "classification": {"reglas_locales": {"Servicios públicos": 2, "Arriendo": 1}},
+            "reconciliation": {
+                "reglas": "Coincidencia uno a uno por fecha y monto; tolerancia COP 0,01.",
+                "resultado": "Diferencia pendiente de explicar",
+                "conciliados": 3,
+                "solo_en_banco": 1,
+                "solo_en_libros": 2,
+                "diferencia_cop": 125.5,
+            },
         },
     )), data_only=False)
     support = workbook["Soporte_Tecnico"]
@@ -56,11 +65,20 @@ def test_support_sheet_appends_audit_trail_without_changing_base_columns():
     }
     assert audit["Reglas tributarias aplicadas"].startswith("IVA 19% Incluido")
     assert audit["Resumen partida doble"] == "Cuadra"
+    assert audit["Débitos propuestos COP"] == audit["Créditos propuestos COP"]
+    assert audit["Diferencia partida doble COP"] == 0
     assert audit["Revisión humana"].startswith("OBLIGATORIA")
     assert "1 fila omitida" in audit["Advertencias de calidad"]
     assert audit["Perfil tributario"] == "Perfil revisado"
     assert audit["Municipio del perfil"] == "Bogotá"
     assert audit["Catálogo PUC empresa"] == "Comercio demo"
+    assert audit["Reglas locales de clasificación"] == "Arriendo: 1; Servicios públicos: 2"
+    assert audit["Reglas de conciliación"].startswith("Coincidencia uno a uno")
+    assert audit["Resultado de conciliación"] == "Diferencia pendiente de explicar"
+    assert audit["Movimientos conciliados"] == 3
+    assert audit["Solo en banco"] == 1
+    assert audit["Solo en libros"] == 2
+    assert audit["Diferencia banco menos libros COP"] == 125.5
 
 
 def test_keeps_decimal_precision_and_formats_movement_cells():

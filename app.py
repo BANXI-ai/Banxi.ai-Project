@@ -347,6 +347,7 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
             key="banxi_ledger_upload",
         )
         if ledger_file is None:
+            st.session_state.pop("banxi_reconciliation_audit", None)
             return
         try:
             raw_ledger = read_transaction_file(BytesIO(ledger_file.getvalue()), ledger_file.name)
@@ -365,6 +366,14 @@ def _render_reconciliation(bank_transactions: pd.DataFrame) -> None:
             return
 
         bridge = result["puente_saldos"]
+        st.session_state["banxi_reconciliation_audit"] = {
+            "reglas": "Coincidencia uno a uno por fecha calendario y monto con tolerancia de COP 0,01.",
+            "resultado": "Cuadra" if bridge["Cuadra"] else "Diferencia pendiente de explicar",
+            "conciliados": len(result["conciliados"]),
+            "solo_en_banco": len(result["solo_en_banco"]),
+            "solo_en_libros": len(result["solo_en_libros"]),
+            "diferencia_cop": bridge["Diferencia_banco_menos_libros_COP"],
+        }
         metrics = st.columns(3)
         metrics[0].metric("Conciliados", f"{len(result['conciliados']):,}")
         metrics[1].metric("Solo en banco", f"{len(result['solo_en_banco']):,}")
@@ -1037,6 +1046,7 @@ if "datos_banxi" in st.session_state:
             "puc_company": puc_catalog.get("empresa") if puc_catalog else "Referencias BANXI",
             "review_rule_counts": review_rule_counts,
             "classification": editados.attrs.get("classification_audit", {}),
+            "reconciliation": st.session_state.get("banxi_reconciliation_audit", {}),
         }
         report = build_excel_report(
             editados,

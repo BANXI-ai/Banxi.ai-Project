@@ -138,6 +138,7 @@ def test_categorization_cache_deduplicates_unknown_rows_and_reuses_session_resul
     ]
     assert first.attrs["classification_audit"] == {
         "Regla": 1, "Caché": 0, "Gemini": 3, "Fallback": 0,
+        "reglas_locales": {"Servicios públicos": 1},
         "lotes_gemini_completados": 2,
         "motivo_fallback": None,
     }
@@ -201,6 +202,7 @@ def test_quota_failure_falls_back_and_export_keeps_all_five_sheets():
     assert categorized["categoria"].tolist() == ["Otros gastos", "Servicios públicos"]
     assert audit["Fallback"] == 1 and audit["Regla"] == 1 and audit["Gemini"] == 0
     assert audit["motivo_fallback"] == "quota"
+    assert audit["reglas_locales"] == {"Servicios públicos": 1}
 
     report = build_excel_report(
         categorized,
@@ -213,6 +215,7 @@ def test_quota_failure_falls_back_and_export_keeps_all_five_sheets():
     assert rows["Filas resueltas por regla"] == 1
     assert rows["Filas de respaldo"] == 1
     assert rows["Motivo de respaldo"] == "quota"
+    assert rows["Reglas locales de clasificación"] == "Servicios públicos: 1"
     assert "quota" in rows["Advertencias de calidad"]
 
 

@@ -208,6 +208,12 @@ def build_technical_audit(
     review_counts = context.get("review_rule_counts") or {}
     review_summary = "; ".join(f"{name}: {count}" for name, count in sorted(review_counts.items()))
     classification = context.get("classification") or {}
+    local_rules = classification.get("reglas_locales") or {}
+    local_rule_summary = "; ".join(
+        f"{name}: {int(count)}" for name, count in sorted(local_rules.items())
+    )
+    reconciliation = context.get("reconciliation") or {}
+    reconciliation_rules = str(reconciliation.get("reglas") or "No se ejecutó conciliación contra auxiliar.")
     return [
         ("AUDITORÍA BANXI", "Trazabilidad y revisión humana"),
         ("Modos seleccionados", ", ".join(context.get("selected_modes", [])) or "Ninguno"),
@@ -218,6 +224,7 @@ def build_technical_audit(
         ("Aceptación de procesamiento por lotes", "Sí" if context.get("batch_accepted") else "No"),
         ("Catálogo PUC empresa", str(context.get("puc_company", "Referencias BANXI"))),
         ("Reglas tributarias aplicadas", "; ".join(applied_rules) or "Ninguna regla manual activa"),
+        ("Reglas locales de clasificación", local_rule_summary or "Sin coincidencias locales registradas."),
         ("Filas resueltas por regla", int(classification.get("Regla", 0))),
         ("Filas resueltas por caché", int(classification.get("Caché", 0))),
         ("Filas resueltas por Gemini", int(classification.get("Gemini", 0))),
@@ -233,7 +240,14 @@ def build_technical_audit(
         ("Asientos balanceados", balanced_count),
         ("Débitos propuestos COP", round(debit_total, 2)),
         ("Créditos propuestos COP", round(credit_total, 2)),
+        ("Diferencia partida doble COP", round(debit_total - credit_total, 2)),
         ("Resumen partida doble", "Cuadra" if round(debit_total, 2) == round(credit_total, 2) else "Diferencia: revisar"),
+        ("Reglas de conciliación", reconciliation_rules),
+        ("Resultado de conciliación", str(reconciliation.get("resultado") or "No ejecutada")),
+        ("Movimientos conciliados", int(reconciliation.get("conciliados", 0))),
+        ("Solo en banco", int(reconciliation.get("solo_en_banco", 0))),
+        ("Solo en libros", int(reconciliation.get("solo_en_libros", 0))),
+        ("Diferencia banco menos libros COP", float(reconciliation.get("diferencia_cop", 0.0))),
         ("Revisión humana", "OBLIGATORIA antes de contabilizar o declarar."),
         ("Advertencias de calidad", " | ".join(warnings) or "Ninguna detectada por los controles disponibles."),
     ]

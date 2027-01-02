@@ -199,7 +199,7 @@ def _add_journal_worksheets(
     for row_number, (label, value) in enumerate(audit_rows, start=audit_start + 1):
         support.cell(row=row_number, column=1, value=_safe_excel_text(label)).font = Font(bold=label == "Revisión humana")
         value_cell = support.cell(row=row_number, column=2, value=_safe_excel_text(value))
-        if label in {"Débitos propuestos COP", "Créditos propuestos COP"}:
+        if label in {"Débitos propuestos COP", "Créditos propuestos COP", "Diferencia partida doble COP", "Diferencia banco menos libros COP"}:
             value_cell.number_format = MONEY_FORMAT
         if label == "Revisión humana":
             value_cell.font = Font(bold=True, color="A83D38")

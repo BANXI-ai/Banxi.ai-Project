@@ -87,13 +87,16 @@ def categorize(
     indices_by_key: dict[str, list[int]] = {}
     first_row_by_key: dict[str, int] = {}
     counts = {"Regla": 0, "Caché": 0, "Gemini": 0, "Fallback": 0}
+    local_rule_counts: dict[str, int] = {}
 
     for position, (_, row) in enumerate(result.iterrows()):
         description = row["descripcion"]
-        category, _rule_name = classify_by_local_rule(description)
+        category, rule_name = classify_by_local_rule(description)
         if category is not None:
             categories[position] = category
             counts["Regla"] += 1
+            if rule_name:
+                local_rule_counts[rule_name] = local_rule_counts.get(rule_name, 0) + 1
             continue
         key = classification_cache_key(description, selected_modes)
         indices_by_key.setdefault(key, []).append(position)
@@ -171,6 +174,7 @@ def categorize(
     result["categoria"] = [category or fallback_category for category in categories]
     result.attrs["classification_audit"] = {
         **counts,
+        "reglas_locales": local_rule_counts,
         "lotes_gemini_completados": successful_batches,
         "motivo_fallback": fallback_reason,
     }
