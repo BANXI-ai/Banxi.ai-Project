@@ -617,9 +617,7 @@ st.markdown(
       div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stSidebar"] [data-testid="stImage"] img {width:60px!important;height:60px!important;border-radius:50%;object-fit:cover;}
       .banxi-profile-avatar-fallback {display:inline-flex;width:60px;height:60px;border-radius:50%;align-items:center;justify-content:center;background:#182235;border:1px solid #334155;color:#CBD5E1;font-size:.9rem;font-weight:600;}
-      [data-testid="stSidebar"] > div:first-child {display:flex;flex-direction:column;min-height:100vh;}
-      [data-testid="stSidebar"] > div:first-child > div {min-height:100vh;display:flex;flex-direction:column;}
-      [data-testid="stSidebar"] .st-key-banxi_sidebar_account {margin-top:auto!important;padding-top:1rem;padding-bottom:.65rem;border-top:1px solid #263244;}
+      [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:#0B0F17;padding:.55rem 0 .25rem;border-top:1px solid #263244;}
       div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
       div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
@@ -668,31 +666,32 @@ active_plan_confirmed = bool(active_plan and st.session_state.get("banxi_license
 with st.sidebar:
     if not active_plan_confirmed:
         _render_renewal_form()
-    with st.container(key="banxi_sidebar_spacer"):
-        st.markdown('<div class="banxi-sidebar-spacer"></div>', unsafe_allow_html=True)
-    with st.container(key="banxi_sidebar_account"):
-        account_profile, account_settings = st.columns([5, 1], gap="small", vertical_alignment="center")
-        avatar_bytes = st.session_state.get("banxi_profile_avatar")
-        profile_summary = build_user_profile(
-            st.session_state.get("banxi_user_name", ""),
-            st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"],
-            session_active=True,
-            has_avatar=bool(avatar_bytes),
-            plan=active_plan,
-            license_status=st.session_state.get("banxi_license_access_state", "active"),
-            expires_at=st.session_state.get("banxi_license_expires_at"),
+    avatar_bytes = st.session_state.get("banxi_profile_avatar")
+    profile_summary = build_user_profile(
+        st.session_state.get("banxi_user_name", ""),
+        st.session_state.get("banxi_active_tax_profile") or TAX_PROFILE_PRESETS["Perfil neutral (sin tarifas inferidas)"],
+        session_active=True,
+        has_avatar=bool(avatar_bytes),
+        plan=active_plan,
+        license_status=st.session_state.get("banxi_license_access_state", "active"),
+        expires_at=st.session_state.get("banxi_license_expires_at"),
+    )
+    st.markdown("**Tu perfil BANXI**")
+    profile_avatar, profile_details = st.columns([1, 3], gap="small", vertical_alignment="center")
+    if avatar_bytes:
+        profile_avatar.image(avatar_bytes, width=52)
+    else:
+        profile_avatar.markdown(
+            f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
+            unsafe_allow_html=True,
         )
-        if avatar_bytes:
-            account_profile.image(avatar_bytes, width=52)
-        else:
-            account_profile.markdown(
-                f'<div class="banxi-profile-avatar-fallback">{escape(str(profile_summary["initials"]))}</div>',
-                unsafe_allow_html=True,
-            )
-        account_profile.markdown(f"**{escape(str(profile_summary['name']))}**")
-        account_profile.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
-        account_profile.caption(f"Vence: {profile_summary['expires_at']}")
-        with account_settings.popover("⚙️", help="Ajustes de cuenta", width="content"):
+    profile_details.markdown(f"**{escape(str(profile_summary['name']))}**")
+    profile_details.caption(f"{profile_summary['plan']} · {profile_summary['plan_status']}")
+    st.caption(f"Vence: {profile_summary['expires_at']}")
+
+    with st.container(key="banxi_sidebar_footer"):
+        footer_settings, footer_logout = st.columns([1, 3], gap="small", vertical_alignment="center")
+        with footer_settings.popover("⚙️", help="Ajustes de cuenta", width="content"):
             st.markdown("**Ajustes de cuenta**")
             with st.expander("Editar perfil", expanded=False):
                 with st.form("banxi_profile_edit_form", clear_on_submit=False):
@@ -728,9 +727,9 @@ with st.sidebar:
                     st.session_state["selected_modes"] = selected_modes
                     st.session_state["paquete1_modes_widget"] = selected_modes
                     st.rerun()
-            if st.button("Cerrar sesión", key="banxi_logout"):
-                close_session(st.session_state)
-                st.rerun()
+        if footer_logout.button("Cerrar sesión", key="banxi_logout", use_container_width=True):
+            close_session(st.session_state)
+            st.rerun()
         with st.popover("Privacidad · Términos · Soporte", width="stretch"):
             st.markdown("**Privacidad**")
             st.write("BANXI procesa extractos en memoria para el análisis contable. El archivo original no se conserva en disco ni se comparte. Si aceptas usar Gemini, solo se envían a Google las descripciones y montos pendientes de clasificación.")
