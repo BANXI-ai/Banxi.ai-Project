@@ -107,15 +107,24 @@ def _render_renewal_form() -> None:
     with st.expander("Renovar / Activar plan", expanded=False):
         available_plans = {"demo_piloto": get_plan("demo_piloto"), **PURCHASABLE_PLANS}
         plan_ids = list(available_plans)
+        plan_labels = {
+            "demo_piloto": "Demo / Piloto ($0)",
+            "contador_semanal": "Independiente · Semanal · $14.900",
+            "contador_mensual": "Independiente · Mensual · $39.900",
+            "pyme_semanal": "PyME · Semanal · $34.900",
+            "pyme_mensual": "PyME · Mensual · $89.900",
+        }
+        st.caption("Precios en COP")
         plan_id = st.selectbox(
             "Plan elegido",
             plan_ids,
-            format_func=lambda value: f"{available_plans[value]['name']} · {format_plan_cop(available_plans[value]['price_cop'])}",
+            format_func=lambda value: plan_labels[value],
             key="banxi_renewal_plan",
         )
         plan = available_plans[plan_id]
-        st.markdown(f"**{plan['name']}** · {format_plan_cop(plan['price_cop'])}")
-        st.caption(f"Vigencia: {plan['days']} días · Máximo {plan['max_rows']:,} filas · PUC {'incluido' if plan['puc'] else 'no incluido'} · revisión tributaria {'incluida' if plan['tax_review'] else 'no incluida'} · lotes >15 MiB {'incluidos' if plan['large_file_batches'] else 'no incluidos'}".replace(",", "."))
+        period = {"weekly": "Semanal", "monthly": "Mensual", "pilot": "Piloto"}.get(plan["term"], "Plan")
+        st.markdown(f"**{plan['name']}** · {period} ({plan['days']} días) · {format_plan_cop(plan['price_cop'])}")
+        st.caption(f"Máximo {plan['max_rows']:,} filas · PUC {'incluido' if plan['puc'] else 'no incluido'} · revisión tributaria {'incluida' if plan['tax_review'] else 'no incluida'} · lotes >15 MiB {'incluidos' if plan['large_file_batches'] else 'no incluidos'}".replace(",", "."))
         if plan["price_cop"]:
             st.write("Transferencia manual por Nequi")
             st.code(f"Número: {details['number']}\nTitular: {details['holder_name']}")
