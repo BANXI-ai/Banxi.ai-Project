@@ -614,7 +614,7 @@ st.markdown(
     <style>
       :root {color-scheme: dark;}
       html, body, [class*="stApp"] {font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; font-feature-settings: "tnum";}
-      .stApp {background: radial-gradient(ellipse 72% 34% at 50% 0%, rgba(124,58,237,.085) 0%, rgba(124,58,237,0) 72%), #0B0F17; color: #F8FAFC;}
+      .stApp {background:radial-gradient(ellipse 60% 28% at 8% 0%,rgba(34,211,238,.045),transparent 70%),radial-gradient(ellipse 65% 34% at 92% 0%,rgba(99,102,241,.075),transparent 72%),#090D14;color:#F8FAFC;}
       [data-testid="stDataFrame"] *, [data-testid="stTable"] *, input, button {font-variant-numeric: tabular-nums; font-feature-settings: "tnum";}
       #MainMenu, footer, [data-testid="stAppDeployButton"], [data-testid="stDecoration"] {visibility: hidden;}
       header[data-testid="stHeader"] {background: transparent;}
@@ -627,61 +627,62 @@ st.markdown(
       .banxi-brand-row {box-sizing:border-box; min-height:94px; display:flex; align-items:center; gap:12px; margin:0 0 .4rem; padding:.25rem 0 .35rem .8rem; border-left:2px solid rgba(139,92,246,.58); background:linear-gradient(90deg,rgba(124,58,237,.055),transparent 48%);}
       .banxi-brand {font-size:1.18rem; line-height:1.2; font-weight:680; letter-spacing:-.02em; color:#F8FAFC;}
       .banxi-brand-copy {display:flex; align-items:center; flex-wrap:wrap; gap:.55rem .8rem;}
-      .banxi-status {font-size:.72rem; color:#C4B5FD; background:rgba(124,58,237,.10); border:1px solid rgba(139,92,246,.28); padding:.32rem .62rem; border-radius:999px;}
+      .banxi-status {font-size:.72rem;color:#A5F3FC;background:rgba(34,211,238,.055);border:1px solid rgba(103,232,249,.17);padding:.32rem .62rem;border-radius:999px;}
       .banxi-subtitle {margin:.2rem 0 1.2rem; color:#94A3B8; font-size:.94rem;}
       .banxi-rule {height:1px; background:#1F2937; margin:0 0 1.6rem;}
       .banxi-section {display:flex; align-items:flex-start; gap:.9rem; margin:2.05rem 0 1.1rem;}
       .banxi-section-number {display:inline-flex; align-items:center; justify-content:center; min-width:2rem; height:2rem; border:1px solid #263244; border-radius:9px; color:#93C5FD; background:#111827; font-size:.72rem; font-weight:650; letter-spacing:.04em;}
       .banxi-section-title {color:#F8FAFC; font-size:1.08rem; line-height:1.25; font-weight:620; letter-spacing:-.015em;}
       .banxi-section-detail {margin-top:.18rem; color:#64748B; font-size:.76rem;}
-      .banxi-steps {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; margin:.85rem 0 2.1rem; border:1px solid #1F2937; border-radius:14px; overflow:hidden; background:#111827;}
+      .banxi-steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:.85rem 0 2.1rem;border:1px solid rgba(148,163,184,.12);border-radius:14px;overflow:hidden;background:rgba(17,24,39,.72);box-shadow:0 12px 28px rgba(0,0,0,.16);backdrop-filter:blur(12px);}
       .banxi-step {padding:1.05rem 1.15rem; min-height:78px; border-right:1px solid #1F2937; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
       .banxi-step:last-child {border-right:0;}
       .banxi-step b {display:block; color:#64748B; font-size:.7rem; letter-spacing:.08em; margin-bottom:.28rem;}
       .banxi-step span {color:#E2E8F0; font-size:.84rem; font-weight:550;}
-      .banxi-step:first-child {background:rgba(124,58,237,.045); box-shadow:inset 0 2px 0 rgba(139,92,246,.38);}
-      .banxi-step:first-child b {color:#A78BFA;}
-      .banxi-step:hover {background:rgba(139,92,246,.065); border-color:rgba(139,92,246,.32); transform:translateY(-1px);}
-      .banxi-kpi {box-sizing:border-box; height:138px; display:flex; flex-direction:column; justify-content:space-between; background:#111827; border:1px solid #1F2937; border-radius:12px; padding:1rem 1.05rem; overflow:hidden; transition:transform .18s ease,border-color .18s ease,background-color .18s ease;}
-      .banxi-kpi:hover {transform:translateY(-2px); border-color:rgba(139,92,246,.42); background:#131A29;}
+      .banxi-step:first-child {background:rgba(99,102,241,.045);box-shadow:inset 0 2px 0 rgba(129,140,248,.34);}
+      .banxi-step:first-child b {color:#A5B4FC;}
+      .banxi-step:hover {background:rgba(34,211,238,.035);border-color:rgba(103,232,249,.2);transform:translateY(-1px);}
+      .banxi-kpi {box-sizing:border-box;height:138px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(145deg,rgba(21,29,41,.83),rgba(13,19,28,.88));border:1px solid rgba(148,163,184,.13);border-radius:14px;padding:1.15rem 1.2rem;overflow:hidden;box-shadow:0 12px 26px rgba(0,0,0,.15);backdrop-filter:blur(12px);transition:transform .18s ease,border-color .18s ease,background-color .18s ease;}
+      .banxi-kpi:hover {transform:translateY(-2px);border-color:rgba(103,232,249,.22);background:linear-gradient(145deg,rgba(23,34,46,.9),rgba(14,21,31,.92));}
       .banxi-kpi-label {display:block; color:#94A3B8; font-size:.77rem; font-weight:550; line-height:1.3;}
       .banxi-kpi strong {display:block; color:#F8FAFC; font-size:clamp(1.02rem,1.5vw,1.4rem); line-height:1.2; font-weight:650; letter-spacing:-.025em; white-space:nowrap;}
       .banxi-kpi small {font-size:.7rem; color:#64748B;}
       .banxi-kpi.income strong {color:#10B981;}
       .banxi-kpi.expense strong {color:#F87171;}
       .banxi-kpi.balance strong {color:#E2E8F0;}
-      .banxi-nonop {background:#111827; border:1px solid #1F2937; border-radius:12px; padding:.9rem 1rem; margin:.8rem 0 1.2rem;}
+      .banxi-nonop {background:linear-gradient(145deg,rgba(19,27,39,.78),rgba(13,19,28,.86));border:1px solid rgba(148,163,184,.12);border-radius:14px;padding:1.05rem 1.2rem;margin:.95rem 0 1.4rem;box-shadow:0 10px 24px rgba(0,0,0,.14);backdrop-filter:blur(10px);}
       .banxi-nonop-title {font-size:.82rem; font-weight:600; color:#E2E8F0; margin-bottom:.65rem;}
       .banxi-nonop-grid {display:grid; grid-template-columns:1fr 1fr; gap:.6rem 1.2rem; align-items:center;}
       .banxi-nonop-item {display:flex; justify-content:space-between; align-items:center; gap:.8rem;}
       .banxi-nonop-label {font-size:.74rem; color:#94A3B8;}
       .banxi-nonop-value {font-size:.8rem; color:#CBD5E1; text-align:right;}
       .banxi-nonop-total {grid-column:1 / -1; border-top:1px solid #263244; padding-top:.6rem; color:#F8FAFC; font-size:.8rem; font-weight:600; text-align:right; white-space:nowrap;}
-      div[data-testid="stFileUploader"] {background:#111827; border:1px solid #1F2937; border-radius:12px; padding:.65rem;}
-      div[data-testid="stFileUploaderDropzone"] {background:#0B0F17; border:1px dashed #334155; border-radius:10px;}
-      div[data-testid="stTextInput"] [data-baseweb="input"] {background:#0B0F17; border:1px solid #1F2937; border-radius:10px;}
-      div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {border-color:#2563EB; box-shadow:none;}
-      div[data-testid="stSelectbox"] [data-baseweb="select"] > div {background:#0B0F17; border:1px solid #1F2937; border-radius:10px;}
-      div[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within {border-color:#2563EB; box-shadow:none;}
-      div[data-testid="stAlert"] {border-radius:10px; border:1px solid #1F2937; background:#111827;}
+      div[data-testid="stFileUploader"] {background:rgba(17,24,39,.65);border:1px solid rgba(148,163,184,.14);border-radius:14px;padding:.85rem;box-shadow:0 10px 24px rgba(0,0,0,.12);backdrop-filter:blur(10px);}
+      div[data-testid="stFileUploaderDropzone"] {background:rgba(9,13,20,.65);border:1px dashed rgba(148,163,184,.24);border-radius:11px;}
+      div[data-testid="stTextInput"] [data-baseweb="input"] {background:rgba(9,13,20,.68);border:1px solid rgba(148,163,184,.16);border-radius:11px;}
+      div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {border-color:rgba(103,232,249,.55);box-shadow:0 0 0 2px rgba(34,211,238,.08);}
+      div[data-testid="stSelectbox"] [data-baseweb="select"] > div {background:rgba(9,13,20,.68);border:1px solid rgba(148,163,184,.16);border-radius:11px;}
+      div[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within {border-color:rgba(103,232,249,.55);box-shadow:0 0 0 2px rgba(34,211,238,.08);}
+      div[data-testid="stAlert"] {border-radius:12px;border:1px solid rgba(148,163,184,.14);background:rgba(17,24,39,.72);backdrop-filter:blur(10px);}
       div[data-testid="stAlert"] p {color:#CBD5E1;}
       div[data-testid="stButton"] button, div[data-testid="stDownloadButton"] button {border:1px solid #1F2937; border-radius:10px; font-weight:600; transition:background .15s ease,border-color .15s ease;}
-      div[data-testid="stButton"] button[kind="primary"], div[data-testid="stDownloadButton"] button {background:#7C3AED; color:#FFFFFF; border-color:#7C3AED; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
-      div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:#5B21B6; color:#FFFFFF; border-color:#5B21B6; transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
-      div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:#6D28D9; border-color:#6D28D9; color:#FFFFFF; transform:translateY(-1px);}
-      [data-testid="stSidebar"] .block-container {padding:1.25rem .95rem 1.2rem;}
-      [data-testid="stSidebar"] .st-key-banxi_profile_panel {background:linear-gradient(145deg,#111923,#0E141D);border:1px solid #263244;border-radius:14px;padding:1rem .95rem .8rem;margin:.85rem 0 1.1rem;box-shadow:0 5px 16px rgba(0,0,0,.12);}
+      div[data-testid="stButton"] button[kind="primary"], div[data-testid="stDownloadButton"] button {background:rgba(79,70,160,.82);color:#F8FAFC;border-color:rgba(129,140,248,.28);box-shadow:0 6px 18px rgba(49,46,129,.16);transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
+      div[data-testid="stFormSubmitButton"] button[kind="primary"] {background:rgba(79,70,160,.82);color:#F8FAFC;border-color:rgba(129,140,248,.28);transition:background-color .18s ease,border-color .18s ease,transform .18s ease;}
+      div[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {background:rgba(79,70,160,.95);border-color:rgba(103,232,249,.38);color:#FFFFFF;transform:translateY(-1px);}
+      [data-testid="stSidebar"] {background:linear-gradient(160deg,rgba(15,23,34,.97),rgba(9,13,20,.96));border-right:1px solid rgba(148,163,184,.09);}
+      [data-testid="stSidebar"] .block-container {padding:1.4rem 1rem 1.3rem;}
+      [data-testid="stSidebar"] .st-key-banxi_profile_panel {background:linear-gradient(145deg,rgba(22,31,43,.82),rgba(12,17,25,.9));border:1px solid rgba(148,163,184,.16);border-radius:15px;padding:1.1rem 1rem .9rem;margin:1rem 0 1.2rem;box-shadow:0 12px 28px rgba(0,0,0,.2);backdrop-filter:blur(14px);}
       [data-testid="stSidebar"] .st-key-banxi_profile_panel [data-testid="stImage"] img {width:48px!important;height:48px!important;border-radius:50%;object-fit:cover;border:1px solid #334155;}
       [data-testid="stSidebar"] .banxi-profile-avatar-fallback {display:inline-flex;width:48px;height:48px;border-radius:50%;align-items:center;justify-content:center;background:linear-gradient(145deg,#243449,#172333);border:1px solid #3B4B61;color:#E2E8F0;font-size:.82rem;font-weight:650;letter-spacing:.02em;}
       [data-testid="stSidebar"] .banxi-profile-heading {color:#94A3B8;font-size:.68rem;font-weight:650;letter-spacing:.09em;text-transform:uppercase;margin:0 0 .55rem;}
       [data-testid="stSidebar"] .st-key-banxi_profile_panel p {margin-bottom:.32rem;line-height:1.4;}
-      [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:#0B0F17;padding:.8rem 0 .45rem;border-top:1px solid #263244;}
+      [data-testid="stSidebar"] .st-key-banxi_sidebar_footer {position:sticky;bottom:0;z-index:5;background:linear-gradient(180deg,rgba(9,13,20,.88),rgba(9,13,20,.98));padding:.9rem 0 .5rem;border-top:1px solid rgba(148,163,184,.13);backdrop-filter:blur(14px);}
       [data-testid="stSidebar"] .st-key-banxi_legal_footer {margin-top:.75rem;}
-      [data-testid="stPopoverBody"] {padding:1rem!important;}
-      [data-testid="stExpander"] summary {min-height:3.15rem;padding:.72rem .85rem;}
-      [data-testid="stExpander"] details {border-radius:11px;}
-      div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:#8B5CF6; border-color:#8B5CF6; color:#FFFFFF; transform:translateY(-1px);}
-      div[data-testid="stButton"] button:not([kind="primary"]) {background:#111827; color:#E2E8F0;}
+      [data-testid="stPopoverBody"] {padding:1rem!important;background:linear-gradient(145deg,rgba(19,27,39,.96),rgba(11,16,24,.98))!important;border:1px solid rgba(148,163,184,.18)!important;border-radius:15px!important;box-shadow:0 20px 48px rgba(0,0,0,.38)!important;backdrop-filter:blur(18px);}
+      [data-testid="stExpander"] details {overflow:hidden;border:1px solid rgba(148,163,184,.13);border-radius:13px;background:rgba(15,22,32,.58);box-shadow:0 8px 22px rgba(0,0,0,.11);backdrop-filter:blur(10px);}
+      [data-testid="stExpander"] summary {min-height:3.15rem;padding:.72rem .85rem;background:rgba(255,255,255,.012);}
+      div[data-testid="stButton"] button[kind="primary"]:hover, div[data-testid="stDownloadButton"] button:hover {background:rgba(79,70,160,.96);border-color:rgba(103,232,249,.38);color:#FFFFFF;transform:translateY(-1px);}
+      div[data-testid="stButton"] button:not([kind="primary"]) {background:rgba(17,24,39,.72);color:#E2E8F0;border-color:rgba(148,163,184,.15);}
       .banxi-filename {display:inline-block; max-width:100%; overflow-wrap:anywhere; padding:.52rem .75rem; background:#111827; color:#CBD5E1; border:1px solid #263244; border-radius:8px; font: .78rem ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric:tabular-nums;}
       @media (max-width: 800px) {.block-container{padding:1rem 1.1rem 3.5rem}.banxi-steps{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:1.7rem}.banxi-step:nth-child(2){border-right:0}.banxi-step:nth-child(-n+2){border-bottom:1px solid #1F2937}.banxi-nonop-grid{grid-template-columns:1fr}.banxi-nonop-total{grid-column:1}}
     </style>
