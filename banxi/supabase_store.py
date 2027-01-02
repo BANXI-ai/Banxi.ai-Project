@@ -1,0 +1,191 @@
+"""Optional Supabase REST persistence for BANXI billing records.
+
+The requests dependency is loaded only when Supabase credentials exist. If
+configuration is absent, callers receive the same process-local store used by
+the current billing flow.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import uuid
+from typing import Any
+
+from .billing import MemoryBillingStore, SupabaseBillingStore
+
+
+def _setting(name: str, aliases: tuple[str, ...], env: Any, secrets: Any) -> str:
+    for key in (name, *aliases):
+        value = str(env.get(key, "") or "").strip()
+        if value:
+            return value
+    try:
+        for key in (name, *aliases):
+            value = str((secrets.get(key, "") if secrets else "") or "").strip()
+            if value:
+                return value
+    except Exception:
+        pass
+    return ""
+
+
+class SupabaseStore(SupabaseBillingStore):
+    """REST adapter that maps Supabase rows to the billing service contract."""
+
+    def __init__(self, url: str, service_role_key: str, *, requester=None, timeout: float = 8.0) -> None:
+        super().__init__(url, service_role_key, timeout=timeout)
+        try:
+            import requests
+        except ImportError as exc:
+            raise RuntimeError("El adaptador Supabase requiere el paquete requests.") from exc
+        self.base_url = url.rstrip("/") + "/rest/v1"
+        self.service_role_key = service_role_key
+        self.timeout = timeout
+        self.requester = requester or requests
+
+    def _request(self, method: str, table: str, *, params: dict[str, str] | None = None, payload: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        try:
+            response = self.requester.request(
+                method,
+                f"{self.base_url}/{table}",
+                params=params,
+                json=payload,
+                timeout=self.timeout,
+                headers={
+                    "apikey": self.service_role_key,
+                    "Authorization": f"Bearer {self.service_role_key}",
+                    "Content-Type": "application/json",
+                    "Prefer": "return=representation",
+                },
+            )
+            response.raise_for_status()
+            data = response.json() if response.content else []
+        except Exception as exc:
+            raise RuntimeError("No se pudo completar la operación en Supabase.") from exc
+        if isinstance(data, dict):
+            return [data]
+        return data if isinstance(data, list) else []
+
+    @staticmethod
+    def _payment_row(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **row,
+            "customer_email": row.get("email", row.get("customer_email", "")),
+            "payment_reference": row.get("payment_reference", ""),
+        }
+
+    @staticmethod
+    def _license_row(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            **row,
+            "customer_email": row.get("email", row.get("customer_email", "")),
+            "status": "active" if row.get("active") is True else "revoked",
+        }
+
+    def create_payment_request(self, request: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            "id": request["id"],
+            "plan_id": request["plan_id"],
+            "email": request.get("customer_email", request.get("email", "")),
+            "user_name": request.get("user_name"),
+            "payment_reference": request.get("payment_reference", ""),
+            "amount_cop": int(request["amount_cop"]),
+            "status": request.get("status", "pending_manual_review"),
+            "created_at": request["created_at"],
+        }
+        rows = self._request("POST", "payment_requests", payload=payload)
+        if not rows:
+            raise RuntimeError("Supabase no devolvió la solicitud de pago creada.")
+        return self._payment_row(rows[0])
+
+    def get_payment_request(self, request_id: str) -> dict[str, Any] | None:
+        rows = self._request("GET", "payment_requests", params={"id": f"eq.{request_id}", "select": "*", "limit": "1"})
+        return self._payment_row(rows[0]) if rows else None
+
+    def list_pending_payment_requests(self) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "payment_requests",
+            params={"status": "eq.pending_manual_review", "select": "*", "order": "created_at.asc"},
+        )
+        return [self._payment_row(row) for row in rows]
+
+    def update_payment_request(self, request_id: str, changes: dict[str, Any], expected_status: str | None = None) -> dict[str, Any] | None:
+        params = {"id": f"eq.{request_id}", "select": "*"}
+        if expected_status:
+            params["status"] = f"eq.{expected_status}"
+        rows = self._request("PATCH", "payment_requests", params=params, payload=changes)
+        return self._payment_row(rows[0]) if rows else None
+
+    def reject_payment_request(self, request_id: str, *, reviewer: str = "BANXI admin", now: str | None = None) -> dict[str, Any] | None:
+        from datetime import datetime, timezone
+
+        return self.update_payment_request(
+            request_id,
+            {"status": "rejected", "reviewed_by": reviewer, "reviewed_at": now or datetime.now(timezone.utc).isoformat()},
+            expected_status="pending_manual_review",
+        )
+
+    def insert_license(self, license_record: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            "id": license_record["id"],
+            "payment_request_id": license_record["payment_request_id"],
+            "code": license_record["code"],
+            "plan_id": license_record["plan_id"],
+            "email": license_record.get("customer_email", license_record.get("email", "")),
+            "user_name": license_record.get("user_name"),
+            "expires_at": license_record["expires_at"],
+            "active": license_record.get("status") == "active",
+            "created_at": license_record["created_at"],
+        }
+        rows = self._request("POST", "licenses", payload=payload)
+        if not rows:
+            existing = self.get_license_by_code(str(payload["code"]))
+            if existing:
+                return existing
+            raise RuntimeError("Supabase no devolvió la licencia creada.")
+        return self._license_row(rows[0])
+
+    def get_license_by_code(self, code: str) -> dict[str, Any] | None:
+        rows = self._request("GET", "licenses", params={"code": f"eq.{code}", "select": "*", "limit": "1"})
+        return self._license_row(rows[0]) if rows else None
+
+    def get_license(self, license_id: str) -> dict[str, Any] | None:
+        rows = self._request("GET", "licenses", params={"id": f"eq.{license_id}", "select": "*", "limit": "1"})
+        return self._license_row(rows[0]) if rows else None
+
+    def find_license(self, identifier: str) -> dict[str, Any] | None:
+        try:
+            uuid.UUID(str(identifier))
+        except (TypeError, ValueError, AttributeError):
+            return self.get_license_by_code(identifier)
+        return self.get_license(identifier)
+
+
+def get_store(*, env: Any = None, secrets: Any = None):
+    """Choose Supabase from env/secrets; preserve the in-memory fallback."""
+    environment = os.environ if env is None else env
+    if secrets is None:
+        try:
+            import streamlit as st
+
+            secrets = st.secrets
+        except Exception:
+            secrets = {}
+    url = _setting("SUPABASE_URL", ("BANXI_SUPABASE_URL",), environment, secrets)
+    key = _setting("SUPABASE_SERVICE_ROLE_KEY", ("BANXI_SUPABASE_SERVICE_ROLE_KEY",), environment, secrets)
+    if url and key:
+        try:
+            return SupabaseStore(url, key)
+        except RuntimeError:
+            pass
+    global _FALLBACK_STORE
+    if "_FALLBACK_STORE" not in globals():
+        with _FALLBACK_LOCK:
+            if "_FALLBACK_STORE" not in globals():
+                _FALLBACK_STORE = MemoryBillingStore()
+    return _FALLBACK_STORE
+
+
+_FALLBACK_LOCK = threading.Lock()

@@ -1,6 +1,7 @@
 """BANXI Streamlit interface for reviewing and classifying bank movements."""
 
 from copy import deepcopy
+import hmac
 
 from banxi.paquete1 import (
     render_bottom_export_bar,
@@ -25,7 +26,7 @@ from banxi.access import (
     mark_session_request,
     session_cooldown_remaining,
 )
-from banxi.billing import get_billing_store, get_nequi_payment_details, submit_payment_request
+from banxi.billing import approve_payment_request, get_billing_store, get_nequi_payment_details, submit_payment_request
 from banxi.demo import (
     DEMO_CSV,
     DEMO_FILENAME,
@@ -51,6 +52,7 @@ from banxi.tax_profiles import (
 )
 from banxi.user_profile import build_user_profile
 from banxi.plans import PURCHASABLE_PLANS, format_cop as format_plan_cop, get_plan
+from banxi.mailer import send_license_email
 from banxi.errors import BanxiError
 from banxi.export import build_excel_report, build_export_filename
 from banxi.ingestion import read_transaction_file
@@ -144,6 +146,80 @@ def _render_renewal_form() -> None:
         request_id = st.session_state.get("banxi_last_payment_request_id")
         if request_id:
             st.caption(f"Referencia de solicitud: {request_id} · estado pendiente de revisión manual")
+
+
+def _render_admin_panel() -> None:
+    """Expose payment review actions only after checking the server secret."""
+    try:
+        expected_password = str(st.secrets.get("BANXI_ADMIN_PASSWORD", "") or "")
+    except Exception:
+        expected_password = ""
+    with st.expander("Panel admin BANXI", expanded=False):
+        if not expected_password:
+            st.caption("Panel admin no configurado.")
+            return
+        if not st.session_state.get("banxi_admin_authenticated"):
+            with st.form("banxi_admin_password_form", clear_on_submit=True):
+                submitted_password = st.text_input("Contraseña de administración", type="password", key="banxi_admin_password_input")
+                submitted = st.form_submit_button("Abrir panel admin")
+            if submitted:
+                if hmac.compare_digest(submitted_password.encode("utf-8"), expected_password.encode("utf-8")):
+                    st.session_state["banxi_admin_authenticated"] = True
+                else:
+                    st.error("Contraseña de administración no válida.")
+            if not st.session_state.get("banxi_admin_authenticated"):
+                return
+        if st.button("Cerrar panel admin", key="banxi_admin_logout"):
+            st.session_state.pop("banxi_admin_authenticated", None)
+            st.rerun()
+        st.caption("Solicitudes de pago Nequi pendientes de revisión manual")
+        try:
+            pending_requests = BILLING_STORE.list_pending_payment_requests()
+        except Exception:
+            st.error("No se pudieron consultar las solicitudes. Revisa la configuración del almacenamiento.")
+            return
+        if not pending_requests:
+            st.info("No hay solicitudes pendientes.")
+            return
+        for payment_request in pending_requests:
+            request_id = str(payment_request.get("id", ""))
+            with st.container(border=True):
+                st.write(f"Correo: {payment_request.get('customer_email', payment_request.get('email', ''))}")
+                st.write(f"Plan: {payment_request.get('plan_id', '')} · Monto: {format_plan_cop(payment_request.get('amount_cop', 0))}")
+                st.write(f"Referencia: {payment_request.get('payment_reference', '')}")
+                st.caption(f"Solicitud {request_id} · {payment_request.get('created_at', '')}")
+                approve_col, reject_col = st.columns(2)
+                if approve_col.button("Aprobar y activar", key=f"banxi_admin_approve_{request_id}", type="primary"):
+                    try:
+                        result = approve_payment_request(request_id, BILLING_STORE, reviewer="BANXI admin")
+                    except Exception:
+                        st.error("No se pudo aprobar la solicitud. Revisa su estado y la conexión de almacenamiento.")
+                    else:
+                        license_record = result["license"]
+                        try:
+                            delivery = send_license_email(
+                                license_record["customer_email"],
+                                license_record["code"],
+                                license_record["expires_at"],
+                            )
+                        except Exception:
+                            delivery = {"mode": "error", "sent": False}
+                        st.success("Pago aprobado y licencia activada.")
+                        st.code(license_record["code"])
+                        st.caption(f"Vence: {license_record['expires_at']}")
+                        if delivery.get("sent"):
+                            st.caption(f"Código enviado a {delivery.get('recipient', 'correo registrado')}.")
+                        else:
+                            st.warning("El correo no se envió; comparte este código de forma segura con el cliente.")
+                if reject_col.button("Rechazar", key=f"banxi_admin_reject_{request_id}"):
+                    try:
+                        rejected = BILLING_STORE.reject_payment_request(request_id, reviewer="BANXI admin")
+                        if rejected is None:
+                            st.warning("La solicitud ya cambió de estado.")
+                        else:
+                            st.success("Solicitud rechazada.")
+                    except Exception:
+                        st.error("No se pudo rechazar la solicitud. Revisa la conexión de almacenamiento.")
 
 
 def _chart_data(frame: pd.DataFrame, category_column: str, value_column: str) -> pd.DataFrame:
@@ -514,6 +590,7 @@ st.markdown(
 brand_column, profile_column = st.columns([2.25, 1])
 with brand_column:
     st.markdown('<div class="banxi-brand-row"><span class="banxi-brand">BANXI</span><span class="banxi-status">Local · Privado</span></div><div class="banxi-subtitle">Control financiero claro para los movimientos de tu negocio.</div>', unsafe_allow_html=True)
+_render_admin_panel()
 membership_codes = configured_access_codes()
 if not is_authenticated(st.session_state, license_lookup=BILLING_STORE.find_license):
     _section_heading("01", "Acceso de membresía", "Ingresa tu código para abrir el espacio financiero")
